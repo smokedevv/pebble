@@ -1,8 +1,8 @@
 //! Interactive beginner guide ("How do I...") for Windows switchers.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct GuideTopic {
     pub id: &'static str,
     pub question: &'static str,
