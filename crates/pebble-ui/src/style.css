@@ -1,0 +1,45 @@
+/* Pebble — "River Stone & Sage" theme for GTK4 + Libadwaita */
+
+@define-color accent_bg_color #2E9E7B;
+@define-color accent_fg_color #FFFFFF;
+@define-color accent_color #2E9E7B;
+
+@define-color pebble_sage_soft alpha(#2E9E7B, 0.14);
+@define-color pebble_amber #D98A2B;
+@define-color pebble_amber_soft alpha(#D98A2B, 0.16);
+@define-color pebble_coral #D65A5A;
+@define-color pebble_coral_soft alpha(#D65A5A, 0.16);
+
+.navigation-sidebar row {
+  border-radius: 10px;
+  margin: 2px 6px;
+}
+
+.pebble-card {
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.pebble-pill-healthy {
+  background-color: @pebble_sage_soft;
+  color: @accent_color;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 600;
+}
+
+.pebble-pill-warning {
+  background-color: @pebble_amber_soft;
+  color: @pebble_amber;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 600;
+}
+
+.pebble-pill-issue {
+  background-color: @pebble_coral_soft;
+  color: @pebble_coral;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-weight: 600;
+}
