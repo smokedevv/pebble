@@ -1,4 +1,5 @@
-//! Universal one-click app installer, Flatpak catalog, and unified updates.
+//! Universal one-click app installer, multi-source app detection (APT/Snap/Flatpak),
+//! smart Install/Update/UpToDate states, and unified system updates.
 
 use crate::sys::{command_exists, home_dir, run_command, run_privileged};
 use crate::{PebbleError, Result};
@@ -19,14 +20,181 @@ pub enum PackageFormat {
     Unknown,
 }
 
+/// Where an application is installed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum InstallSource {
+    Flatpak,
+    Snap,
+    Apt,
+    System,
+}
+
+impl InstallSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            InstallSource::Flatpak => "Flatpak",
+            InstallSource::Snap => "Snap",
+            InstallSource::Apt => "APT",
+            InstallSource::System => "Система",
+        }
+    }
+}
+
+/// Real installation & update state of a catalog application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum AppStatus {
+    NotInstalled,
+    UpToDate(InstallSource),
+    UpdateAvailable(InstallSource),
+}
+
 /// Curated application entry for the "Essentials" catalog.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct CatalogApp {
     pub id: &'static str,
     pub name: &'static str,
     pub category: &'static str,
     pub summary: &'static str,
+    pub icon_name: &'static str,
     pub flatpak_id: &'static str,
+    pub snap_names: &'static [&'static str],
+    pub apt_packages: &'static [&'static str],
+    pub binaries: &'static [&'static str],
+}
+
+/// Snapshot of installed packages and pending updates across Flatpak, Snap, and APT.
+#[derive(Debug, Default)]
+pub struct SystemAppInventory {
+    pub flatpak_installed: HashSet<String>,
+    pub flatpak_updates: HashSet<String>,
+    pub snap_installed: HashSet<String>,
+    pub snap_updates: HashSet<String>,
+    pub apt_installed: HashSet<String>,
+    pub apt_updates: HashSet<String>,
+}
+
+impl SystemAppInventory {
+    /// Collect all installed apps & available updates quickly from local package databases.
+    pub fn scan() -> Self {
+        let mut inv = Self::default();
+
+        if command_exists("flatpak") {
+            if let Ok(out) = run_command("flatpak", &["list", "--app", "--columns=application"]) {
+                inv.flatpak_installed = lines_to_set(&out);
+            }
+            if let Ok(out) = run_command(
+                "flatpak",
+                &["remote-ls", "--updates", "--app", "--columns=application"],
+            ) {
+                inv.flatpak_updates = lines_to_set(&out);
+            }
+        }
+
+        if command_exists("snap") {
+            if let Ok(out) = run_command("snap", &["list"]) {
+                inv.snap_installed = first_column_skip_header(&out);
+            }
+            if let Ok(out) = run_command("snap", &["refresh", "--list"]) {
+                inv.snap_updates = first_column_skip_header(&out);
+            }
+        }
+
+        if command_exists("dpkg-query") {
+            if let Ok(out) = run_command("dpkg-query", &["-W", "-f=${Package}\n"]) {
+                inv.apt_installed = lines_to_set(&out);
+            }
+        }
+
+        if command_exists("apt") {
+            if let Ok(out) = run_command("apt", &["list", "--upgradable"]) {
+                inv.apt_updates = out
+                    .lines()
+                    .filter_map(|line| line.split('/').next())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && !s.starts_with("Listing"))
+                    .map(ToString::to_string)
+                    .collect();
+            }
+        }
+
+        inv
+    }
+
+    /// Determine whether a catalog app is not installed, up-to-date, or has an update.
+    pub fn status_of(&self, app: &CatalogApp) -> AppStatus {
+        if self.flatpak_installed.contains(app.flatpak_id) {
+            return if self.flatpak_updates.contains(app.flatpak_id) {
+                AppStatus::UpdateAvailable(InstallSource::Flatpak)
+            } else {
+                AppStatus::UpToDate(InstallSource::Flatpak)
+            };
+        }
+
+        for snap in app.snap_names {
+            if self.snap_installed.contains(*snap) {
+                return if self.snap_updates.contains(*snap) {
+                    AppStatus::UpdateAvailable(InstallSource::Snap)
+                } else {
+                    AppStatus::UpToDate(InstallSource::Snap)
+                };
+            }
+        }
+
+        for pkg in app.apt_packages {
+            if self.apt_installed.contains(*pkg) {
+                return if self.apt_updates.contains(*pkg) {
+                    AppStatus::UpdateAvailable(InstallSource::Apt)
+                } else {
+                    AppStatus::UpToDate(InstallSource::Apt)
+                };
+            }
+        }
+
+        for bin in app.binaries {
+            if command_exists(bin) || desktop_entry_exists(bin) {
+                return AppStatus::UpToDate(InstallSource::System);
+            }
+        }
+
+        AppStatus::NotInstalled
+    }
+}
+
+fn lines_to_set(output: &str) -> HashSet<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn first_column_skip_header(output: &str) -> HashSet<String> {
+    output
+        .lines()
+        .skip(1)
+        .filter_map(|line| line.split_whitespace().next())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn desktop_entry_exists(name: &str) -> bool {
+    let candidates = [
+        format!("/usr/share/applications/{name}.desktop"),
+        format!("/var/lib/snapd/desktop/applications/{name}_{name}.desktop"),
+    ];
+    if candidates.iter().any(|p| Path::new(p).exists()) {
+        return true;
+    }
+    if let Some(home) = home_dir() {
+        if home
+            .join(format!(".local/share/applications/{name}.desktop"))
+            .exists()
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// Detect package format from a file path.
@@ -63,99 +231,168 @@ pub fn starter_catalog() -> Vec<CatalogApp> {
             name: "Firefox",
             category: "Інтернет",
             summary: "Швидкий та приватний веббраузер",
+            icon_name: "web-browser-symbolic",
             flatpak_id: "org.mozilla.firefox",
+            snap_names: &["firefox"],
+            apt_packages: &["firefox", "firefox-esr"],
+            binaries: &["firefox"],
         },
         CatalogApp {
             id: "telegram",
             name: "Telegram",
             category: "Спілкування",
             summary: "Месенджер для чатів та дзвінків",
+            icon_name: "mail-send-symbolic",
             flatpak_id: "org.telegram.desktop",
+            snap_names: &["telegram-desktop"],
+            apt_packages: &["telegram-desktop"],
+            binaries: &["telegram-desktop", "Telegram"],
         },
         CatalogApp {
             id: "discord",
             name: "Discord",
             category: "Спілкування",
             summary: "Голосові та текстові спільноти",
+            icon_name: "audio-headset-symbolic",
             flatpak_id: "com.discordapp.Discord",
+            snap_names: &["discord"],
+            apt_packages: &["discord"],
+            binaries: &["discord"],
         },
         CatalogApp {
             id: "onlyoffice",
             name: "ONLYOFFICE",
             category: "Робота",
             summary: "Редактор документів, сумісний із Word та Excel",
+            icon_name: "x-office-document-symbolic",
             flatpak_id: "org.onlyoffice.desktopeditors",
+            snap_names: &["onlyoffice-desktopeditors"],
+            apt_packages: &["onlyoffice-desktopeditors"],
+            binaries: &["onlyoffice-desktopeditors"],
         },
         CatalogApp {
             id: "vlc",
             name: "VLC",
             category: "Медіа",
             summary: "Програвач відео та музики всіх форматів",
+            icon_name: "multimedia-player-symbolic",
             flatpak_id: "org.videolan.VLC",
+            snap_names: &["vlc"],
+            apt_packages: &["vlc"],
+            binaries: &["vlc"],
         },
         CatalogApp {
             id: "obs",
             name: "OBS Studio",
             category: "Медіа",
             summary: "Запис екрана та стрімінг",
+            icon_name: "camera-video-symbolic",
             flatpak_id: "com.obsproject.Studio",
+            snap_names: &["obs-studio"],
+            apt_packages: &["obs-studio"],
+            binaries: &["obs"],
         },
         CatalogApp {
             id: "gimp",
             name: "GIMP",
-            category: "Графіка",
-            summary: "Потужний редактор зображень",
+            category: "Робота",
+            summary: "Редактор зображень та фото",
+            icon_name: "applications-graphics-symbolic",
             flatpak_id: "org.gimp.GIMP",
+            snap_names: &["gimp"],
+            apt_packages: &["gimp"],
+            binaries: &["gimp"],
         },
         CatalogApp {
             id: "steam",
             name: "Steam",
             category: "Ігри",
             summary: "Ігрова платформа з підтримкою Proton",
+            icon_name: "input-gaming-symbolic",
             flatpak_id: "com.valvesoftware.Steam",
+            snap_names: &["steam"],
+            apt_packages: &["steam", "steam-installer", "steam-launcher"],
+            binaries: &["steam"],
         },
         CatalogApp {
             id: "localsend",
             name: "LocalSend",
-            category: "Обмін файлами",
-            summary: "Швидке передавання файлів по Wi-Fi (як AirDrop)",
+            category: "Інтернет",
+            summary: "Швидкий обмін файлами по Wi-Fi (як AirDrop)",
+            icon_name: "network-transmit-receive-symbolic",
             flatpak_id: "org.localsend.localsend_app",
+            snap_names: &["localsend"],
+            apt_packages: &["localsend"],
+            binaries: &["localsend", "localsend_app"],
         },
     ]
 }
 
-/// Return set of installed Flatpak application IDs.
-pub fn installed_flatpak_ids() -> HashSet<String> {
-    if !command_exists("flatpak") {
-        return HashSet::new();
+/// Install a catalog app using the best available manager (Flatpak, Snap, or APT).
+pub fn install_catalog_app(app: &CatalogApp) -> Result<String> {
+    if command_exists("flatpak") {
+        run_command("flatpak", &["install", "-y", "flathub", app.flatpak_id])?;
+        return Ok(format!("{} встановлено (Flatpak)", app.name));
     }
-    run_command("flatpak", &["list", "--app", "--columns=application"])
-        .map(|out| {
-            out.lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
+    if command_exists("snap") {
+        if let Some(snap_name) = app.snap_names.first() {
+            run_privileged("snap", &["install", snap_name])?;
+            return Ok(format!("{} встановлено (Snap)", app.name));
+        }
+    }
+    if command_exists("apt-get") {
+        if let Some(pkg) = app.apt_packages.first() {
+            run_privileged("apt-get", &["install", "-y", pkg])?;
+            return Ok(format!("{} встановлено (APT)", app.name));
+        }
+    }
+    Err(PebbleError::CommandFailed(
+        "Не знайдено Flatpak, Snap або APT для встановлення".into(),
+    ))
 }
 
-/// Install a catalog app using Flatpak (Flathub).
-pub fn install_catalog_app(flatpak_id: &str) -> Result<String> {
-    if !command_exists("flatpak") {
-        return Err(PebbleError::CommandFailed(
-            "Flatpak не встановлено. Встановіть flatpak для роботи каталогу.".into(),
-        ));
+/// Update an already-installed catalog app using its source package manager.
+pub fn update_catalog_app(app: &CatalogApp, source: InstallSource) -> Result<String> {
+    match source {
+        InstallSource::Flatpak => {
+            run_command("flatpak", &["update", "-y", app.flatpak_id])?;
+            Ok(format!("{} оновлено (Flatpak)", app.name))
+        }
+        InstallSource::Snap => {
+            let snap_name = app.snap_names.first().copied().unwrap_or(app.id);
+            run_privileged("snap", &["refresh", snap_name])?;
+            Ok(format!("{} оновлено (Snap)", app.name))
+        }
+        InstallSource::Apt => {
+            let pkg = app.apt_packages.first().copied().unwrap_or(app.id);
+            run_privileged("apt-get", &["install", "--only-upgrade", "-y", pkg])?;
+            Ok(format!("{} оновлено (APT)", app.name))
+        }
+        InstallSource::System => Ok(format!("{} вже має актуальну версію", app.name)),
     }
-    run_command("flatpak", &["install", "-y", "flathub", flatpak_id])
 }
 
-/// Uninstall a Flatpak application.
-pub fn uninstall_catalog_app(flatpak_id: &str) -> Result<String> {
-    if !command_exists("flatpak") {
-        return Err(PebbleError::CommandFailed("Flatpak не встановлено.".into()));
+/// Uninstall a catalog app from its detected source.
+pub fn uninstall_catalog_app(app: &CatalogApp, source: InstallSource) -> Result<String> {
+    match source {
+        InstallSource::Flatpak => {
+            run_command("flatpak", &["uninstall", "-y", app.flatpak_id])?;
+            Ok(format!("{} видалено", app.name))
+        }
+        InstallSource::Snap => {
+            let snap_name = app.snap_names.first().copied().unwrap_or(app.id);
+            run_privileged("snap", &["remove", snap_name])?;
+            Ok(format!("{} видалено", app.name))
+        }
+        InstallSource::Apt => {
+            let pkg = app.apt_packages.first().copied().unwrap_or(app.id);
+            run_privileged("apt-get", &["remove", "-y", pkg])?;
+            Ok(format!("{} видалено", app.name))
+        }
+        InstallSource::System => Err(PebbleError::CommandFailed(
+            "Цю програму встановлено вручну — видаліть її через системний менеджер".into(),
+        )),
     }
-    run_command("flatpak", &["uninstall", "-y", flatpak_id])
 }
 
 /// Install a local package file automatically based on its extension.
@@ -259,21 +496,26 @@ fn extract_archive_app(source: &Path) -> Result<String> {
     Ok(format!("Архів розпаковано в {}", dest.display()))
 }
 
-/// Update both system packages and Flatpak applications in one step.
+/// Update system packages (APT/DNF), Snap, and Flatpak applications in one step.
 pub fn run_all_updates() -> Result<String> {
     let mut notes = Vec::new();
 
     if command_exists("apt-get") {
         run_privileged("sh", &["-c", "apt-get update && apt-get upgrade -y"])?;
-        notes.push("Системні пакети (APT) оновлено");
+        notes.push("APT оновлено");
     } else if command_exists("dnf") {
         run_privileged("dnf", &["upgrade", "-y"])?;
-        notes.push("Системні пакети (DNF) оновлено");
+        notes.push("DNF оновлено");
+    }
+
+    if command_exists("snap") {
+        let _ = run_privileged("snap", &["refresh"]);
+        notes.push("Snap оновлено");
     }
 
     if command_exists("flatpak") {
         run_command("flatpak", &["update", "-y"])?;
-        notes.push("Програми Flatpak оновлено");
+        notes.push("Flatpak оновлено");
     }
 
     if notes.is_empty() {
@@ -304,6 +546,22 @@ mod tests {
         assert_eq!(
             detect_package_format(Path::new("notes.txt")),
             PackageFormat::Unknown
+        );
+    }
+
+    #[test]
+    fn detects_snap_and_update_status() {
+        let mut inv = SystemAppInventory::default();
+        inv.snap_installed.insert("firefox".into());
+        inv.snap_updates.insert("firefox".into());
+
+        let firefox = starter_catalog()
+            .into_iter()
+            .find(|a| a.id == "firefox")
+            .unwrap();
+        assert_eq!(
+            inv.status_of(&firefox),
+            AppStatus::UpdateAvailable(InstallSource::Snap)
         );
     }
 }

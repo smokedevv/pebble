@@ -64,7 +64,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay) -> gtk::Widget {
 
     // 2. Battery & Power profile section
     let power_group = adw::PreferencesGroup::builder()
-        .title("Здоров'я батареї та живлення")
+        .title("Батарея та живлення")
         .build();
 
     if let Some(bat) = doctor::read_battery_info() {
@@ -81,15 +81,16 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay) -> gtk::Widget {
         );
     }
 
+    let active_profile = doctor::get_power_profile();
     let profile_row = adw::ActionRow::builder()
         .title("Режим продуктивності")
-        .subtitle("Оберіть баланс між тишею, автономністю та швидкістю")
+        .subtitle("Баланс між тишею, автономністю та швидкістю")
         .build();
 
     let profiles_box = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(6)
         .valign(gtk::Align::Center)
+        .css_classes(["linked"])
         .build();
 
     for (label, profile) in [
@@ -98,11 +99,15 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay) -> gtk::Widget {
         ("Максимум", doctor::PowerProfile::Performance),
     ] {
         let btn = gtk::Button::with_label(label);
+        if active_profile == Some(profile) {
+            btn.add_css_class("suggested-action");
+        }
         let overlay_p = toast_overlay.clone();
         btn.connect_clicked(move |_| {
             let overlay = overlay_p.clone();
             gtk::glib::MainContext::default().spawn_local(async move {
-                let res = gtk::gio::spawn_blocking(move || doctor::set_power_profile(profile)).await;
+                let res =
+                    gtk::gio::spawn_blocking(move || doctor::set_power_profile(profile)).await;
                 match res {
                     Ok(Ok(msg)) => show_toast(&overlay, &msg),
                     Ok(Err(err)) => show_toast(&overlay, &format!("{err}")),

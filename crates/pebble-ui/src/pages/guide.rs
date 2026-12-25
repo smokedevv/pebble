@@ -2,56 +2,132 @@ use crate::pages::page_container;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use pebble_core::guide;
+use pebble_core::guide::{self, GUIDE_CATEGORIES};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub fn build_page() -> gtk::Widget {
     let (scroll, content) = page_container();
 
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Пошук підказки (наприклад: скріншот, диск C, флешка)...")
+        .placeholder_text("Пошук підказки (наприклад: скріншот, диск C, флешка, звук, ігри)...")
         .hexpand(true)
         .build();
     content.append(&search);
+
+    let chips_flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .min_children_per_line(2)
+        .max_children_per_line(7)
+        .build();
+
+    let count_label = gtk::Label::builder()
+        .xalign(0.0)
+        .css_classes(["caption", "dim-label"])
+        .build();
 
     let list_box = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["boxed-list"])
         .build();
 
-    populate_topics(&list_box, "");
+    let active_category: Rc<RefCell<String>> = Rc::new(RefCell::new("Усі".into()));
+    let active_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+    let chip_buttons: Rc<RefCell<Vec<(String, gtk::Button)>>> = Rc::new(RefCell::new(Vec::new()));
+
+    for cat in GUIDE_CATEGORIES {
+        let chip = gtk::Button::builder()
+            .label(*cat)
+            .css_classes(if *cat == "Усі" {
+                vec!["pebble-chip", "pebble-chip-active"]
+            } else {
+                vec!["pebble-chip", "flat"]
+            })
+            .build();
+
+        let cat_name = (*cat).to_string();
+        let cat_ref = active_category.clone();
+        let q_ref = active_query.clone();
+        let list_ref = list_box.clone();
+        let count_ref = count_label.clone();
+        let chips_ref = chip_buttons.clone();
+
+        chip.connect_clicked(move |_| {
+            *cat_ref.borrow_mut() = cat_name.clone();
+            for (name, btn) in chips_ref.borrow().iter() {
+                if name == &cat_name {
+                    btn.remove_css_class("flat");
+                    btn.add_css_class("pebble-chip-active");
+                } else {
+                    btn.remove_css_class("pebble-chip-active");
+                    btn.add_css_class("flat");
+                }
+            }
+            populate_topics(&list_ref, &count_ref, &cat_ref.borrow(), &q_ref.borrow());
+        });
+
+        chip_buttons.borrow_mut().push(((*cat).to_string(), chip.clone()));
+        chips_flow.insert(&chip, -1);
+    }
+
+    content.append(&chips_flow);
+    content.append(&count_label);
+
+    populate_topics(&list_box, &count_label, "Усі", "");
 
     let list_clone = list_box.clone();
+    let count_clone = count_label.clone();
+    let cat_clone = active_category.clone();
+    let q_clone = active_query.clone();
     search.connect_search_changed(move |entry| {
-        let query = entry.text();
-        populate_topics(&list_clone, &query);
+        *q_clone.borrow_mut() = entry.text().to_string();
+        populate_topics(
+            &list_clone,
+            &count_clone,
+            &cat_clone.borrow(),
+            &q_clone.borrow(),
+        );
     });
 
     content.append(&list_box);
     scroll.upcast()
 }
 
-fn populate_topics(list_box: &gtk::ListBox, query: &str) {
+fn populate_topics(
+    list_box: &gtk::ListBox,
+    count_label: &gtk::Label,
+    category: &str,
+    query: &str,
+) {
     while let Some(child) = list_box.first_child() {
         list_box.remove(&child);
     }
 
-    let topics = guide::search_topics(query);
+    let topics = guide::search_topics_in_category(category, query);
+    count_label.set_label(&format!("Показано підказок: {}", topics.len()));
+
     if topics.is_empty() {
         let empty = adw::ActionRow::builder()
             .title("Нічого не знайдено")
-            .subtitle("Спробуйте інше слово, наприклад «програми» або «звук»")
+            .subtitle("Спробуйте інше слово, наприклад «програми», «звук» або «флешка»")
             .build();
         list_box.append(&empty);
         return;
     }
 
     for topic in topics {
-        let expander = adw::ExpanderRow::builder().title(topic.question).build();
+        let expander = adw::ExpanderRow::builder()
+            .title(topic.question)
+            .subtitle(topic.category)
+            .build();
 
         let answer_label = gtk::Label::builder()
             .label(topic.answer)
             .wrap(true)
             .xalign(0.0)
+            .selectable(true)
             .margin_top(10)
             .margin_bottom(12)
             .margin_start(14)

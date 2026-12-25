@@ -8,19 +8,19 @@ pub mod snapshots;
 use gtk4 as gtk;
 use libadwaita as adw;
 
-/// Standard scrollable, centered page layout following Libadwaita HIG.
+/// Standard scrollable, centered, responsive page container following Libadwaita HIG.
 pub fn page_container() -> (gtk::ScrolledWindow, gtk::Box) {
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(20)
-        .margin_top(24)
+        .spacing(18)
+        .margin_top(20)
         .margin_bottom(24)
         .margin_start(16)
         .margin_end(16)
         .build();
 
     let clamp = adw::Clamp::builder()
-        .maximum_size(760)
+        .maximum_size(820)
         .tightening_threshold(560)
         .child(&content)
         .build();

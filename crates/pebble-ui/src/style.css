@@ -1,30 +1,90 @@
-/* Pebble — "River Stone & Sage" theme for GTK4 + Libadwaita */
+/* Pebble — restrained "River Stone & Sage" styling for GTK4 + Libadwaita */
 
 @define-color accent_bg_color #2E9E7B;
 @define-color accent_fg_color #FFFFFF;
-@define-color accent_color #2E9E7B;
+@define-color accent_color #3BB28D;
 
-@define-color pebble_sage_soft alpha(#2E9E7B, 0.14);
+@define-color pebble_sage #2E9E7B;
+@define-color pebble_sage_hover #35AD87;
+@define-color pebble_sage_active #248567;
+@define-color pebble_sage_soft alpha(#2E9E7B, 0.16);
+
 @define-color pebble_amber #D98A2B;
 @define-color pebble_amber_soft alpha(#D98A2B, 0.16);
+
 @define-color pebble_coral #D65A5A;
 @define-color pebble_coral_soft alpha(#D65A5A, 0.16);
 
-.navigation-sidebar row {
-  border-radius: 10px;
-  margin: 2px 6px;
+/* Keep Sage accent consistent even on Ubuntu Yaru (GTK 4.14 & 4.16+) */
+button.suggested-action {
+  background-color: @pebble_sage;
+  color: #FFFFFF;
 }
 
-.pebble-card {
+button.suggested-action:hover {
+  background-color: @pebble_sage_hover;
+}
+
+button.suggested-action:active {
+  background-color: @pebble_sage_active;
+}
+
+.navigation-sidebar row {
+  border-radius: 8px;
+  margin: 2px 8px;
+}
+
+.pebble-sidebar-footer {
+  border-top: 1px solid alpha(currentColor, 0.08);
+  padding: 10px 12px;
+}
+
+.pebble-hero-card {
+  background-color: alpha(currentColor, 0.035);
+  border: 1px solid alpha(currentColor, 0.08);
   border-radius: 14px;
-  padding: 16px;
+  padding: 20px;
+}
+
+.pebble-hero-badge {
+  background-color: @pebble_sage_soft;
+  color: @accent_color;
+  border-radius: 999px;
+  padding: 12px;
+}
+
+.pebble-hero-badge-warning {
+  background-color: @pebble_amber_soft;
+  color: @pebble_amber;
+  border-radius: 999px;
+  padding: 12px;
+}
+
+.pebble-stat-card {
+  background-color: alpha(currentColor, 0.035);
+  border: 1px solid alpha(currentColor, 0.08);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.pebble-progress trough {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.1);
+}
+
+.pebble-progress progress {
+  min-height: 6px;
+  border-radius: 999px;
+  background-color: @pebble_sage;
 }
 
 .pebble-pill-healthy {
   background-color: @pebble_sage_soft;
   color: @accent_color;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 4px 11px;
+  font-size: 0.85em;
   font-weight: 600;
 }
 
@@ -32,7 +92,8 @@
   background-color: @pebble_amber_soft;
   color: @pebble_amber;
   border-radius: 999px;
-  padding: 4px 12px;
+  padding: 4px 11px;
+  font-size: 0.85em;
   font-weight: 600;
 }
 
@@ -40,6 +101,19 @@
   background-color: @pebble_coral_soft;
   color: @pebble_coral;
   border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.pebble-chip {
+  border-radius: 999px;
   padding: 4px 12px;
+  min-height: 28px;
+}
+
+.pebble-chip-active {
+  background-color: @pebble_sage_soft;
+  color: @accent_color;
   font-weight: 600;
 }

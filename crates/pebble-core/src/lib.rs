@@ -10,6 +10,7 @@ pub mod guide;
 pub mod privacy;
 pub mod snapshots;
 pub mod sys;
+pub mod updater;
 
 use thiserror::Error;
 
