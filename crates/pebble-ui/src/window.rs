@@ -1,3 +1,4 @@
+use crate::pages;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -5,7 +6,6 @@ use libadwaita as adw;
 struct Section {
     id: &'static str,
     title: &'static str,
-    subtitle: &'static str,
     icon_name: &'static str,
 }
 
@@ -13,42 +13,45 @@ const SECTIONS: &[Section] = &[
     Section {
         id: "home",
         title: "Головна",
-        subtitle: "Швидкий огляд стану системи та оновлень в один клік",
         icon_name: "go-home-symbolic",
     },
     Section {
         id: "apps",
         title: "Програми",
-        subtitle: "Універсальний інсталятор (.deb, .AppImage, Flatpak) та базовий каталог",
         icon_name: "system-software-install-symbolic",
     },
     Section {
         id: "doctor",
         title: "Лікар і Прибирання",
-        subtitle: "Діагностика проблем людською мовою, авторемонт та очищення диска",
         icon_name: "emblem-system-symbolic",
     },
     Section {
         id: "snapshots",
         title: "Відновлення і Бекап",
-        subtitle: "Автоматичні точки відновлення системи та копії особистих файлів",
         icon_name: "document-revert-symbolic",
     },
     Section {
         id: "privacy",
         title: "Захист і Пристрої",
-        subtitle: "Дозволи програм, файрвол, флешки та швидкий обмін із телефоном",
         icon_name: "security-high-symbolic",
     },
     Section {
         id: "guide",
         title: "Допомога",
-        subtitle: "Інтерактивна шпаргалка «Як це зробити в Linux» без терміналу",
         icon_name: "help-browser-symbolic",
     },
 ];
 
 pub fn build_ui(app: &adw::Application) {
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Pebble")
+        .default_width(980)
+        .default_height(660)
+        .build();
+
+    let toast_overlay = adw::ToastOverlay::new();
+
     let stack = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::Crossfade)
         .hexpand(true)
@@ -71,20 +74,27 @@ pub fn build_ui(app: &adw::Application) {
             .build();
 
         let icon = gtk::Image::from_icon_name(section.icon_name);
-        let label = gtk::Label::builder()
-            .label(section.title)
-            .xalign(0.0)
-            .build();
+        let label = gtk::Label::builder().label(section.title).xalign(0.0).build();
 
         row_box.append(&icon);
         row_box.append(&label);
 
         let row = gtk::ListBoxRow::builder().child(&row_box).build();
         sidebar_list.append(&row);
-
-        let page = build_section_page(section);
-        stack.add_named(&page, Some(section.id));
     }
+
+    stack.add_named(&pages::home::build_page(&toast_overlay), Some("home"));
+    stack.add_named(
+        &pages::apps::build_page(&window, &toast_overlay),
+        Some("apps"),
+    );
+    stack.add_named(&pages::doctor::build_page(&toast_overlay), Some("doctor"));
+    stack.add_named(
+        &pages::snapshots::build_page(&window, &toast_overlay),
+        Some("snapshots"),
+    );
+    stack.add_named(&pages::privacy::build_page(&toast_overlay), Some("privacy"));
+    stack.add_named(&pages::guide::build_page(), Some("guide"));
 
     let content_header = adw::HeaderBar::new();
     let content_toolbar = adw::ToolbarView::new();
@@ -131,44 +141,7 @@ pub fn build_ui(app: &adw::Application) {
         sidebar_list.select_row(Some(&first_row));
     }
 
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title("Pebble")
-        .default_width(960)
-        .default_height(640)
-        .content(&split_view)
-        .build();
-
+    toast_overlay.set_child(Some(&split_view));
+    window.set_content(Some(&toast_overlay));
     window.present();
-}
-
-fn build_section_page(section: &Section) -> gtk::Widget {
-    let status = adw::StatusPage::builder()
-        .icon_name(section.icon_name)
-        .title(section.title)
-        .description(section.subtitle)
-        .build();
-
-    if section.id == "apps" {
-        let count = pebble_core::apps::starter_catalog().len();
-        status.set_description(Some(&format!(
-            "{}\n\nУ базовому каталозі вже готово {} програм.",
-            section.subtitle, count
-        )));
-    } else if section.id == "doctor" {
-        let checks = pebble_core::doctor::run_quick_checkup().len();
-        let clean_cats = pebble_core::cleaner::default_categories().len();
-        status.set_description(Some(&format!(
-            "{}\n\nДоступно {} перевірок системи та {} категорій очищення.",
-            section.subtitle, checks, clean_cats
-        )));
-    } else if section.id == "guide" {
-        let topics = pebble_core::guide::built_in_topics().len();
-        status.set_description(Some(&format!(
-            "{}\n\nУ базі знань вже є {} підказок для швидкого старту.",
-            section.subtitle, topics
-        )));
-    }
-
-    status.upcast()
 }

@@ -9,6 +9,7 @@ pub mod doctor;
 pub mod guide;
 pub mod privacy;
 pub mod snapshots;
+pub mod sys;
 
 use thiserror::Error;
 
@@ -20,6 +21,9 @@ pub enum PebbleError {
 
     #[error("Unsupported package or file format: {0}")]
     UnsupportedFormat(String),
+
+    #[error("Invalid input: {0}")]
+    InvalidInput(String),
 
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
