@@ -5,6 +5,7 @@
 
 pub mod apps;
 pub mod cleaner;
+pub mod compat;
 pub mod doctor;
 pub mod guide;
 pub mod privacy;

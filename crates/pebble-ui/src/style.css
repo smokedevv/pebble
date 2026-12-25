@@ -106,6 +106,24 @@ button.suggested-action:active {
   font-weight: 600;
 }
 
+.pebble-pill-info {
+  background-color: alpha(#3584E4, 0.16);
+  color: #62A0EA;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.pebble-pill-neutral {
+  background-color: alpha(currentColor, 0.08);
+  color: alpha(currentColor, 0.82);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
 .pebble-chip {
   border-radius: 999px;
   padding: 4px 12px;

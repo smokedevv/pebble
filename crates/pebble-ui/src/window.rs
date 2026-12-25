@@ -24,6 +24,11 @@ const SECTIONS: &[Section] = &[
         icon_name: "system-software-install-symbolic",
     },
     Section {
+        id: "compat",
+        title: "Сумісність",
+        icon_name: "system-search-symbolic",
+    },
+    Section {
         id: "doctor",
         title: "Лікар і Прибирання",
         icon_name: "emblem-system-symbolic",
@@ -93,6 +98,7 @@ pub fn build_ui(app: &adw::Application) {
         &pages::apps::build_page(&window, &toast_overlay),
         Some("apps"),
     );
+    stack.add_named(&pages::compat::build_page(&toast_overlay), Some("compat"));
     stack.add_named(&pages::doctor::build_page(&toast_overlay), Some("doctor"));
     stack.add_named(
         &pages::snapshots::build_page(&window, &toast_overlay),

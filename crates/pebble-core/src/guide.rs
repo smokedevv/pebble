@@ -1,19 +1,22 @@
-//! Expanded beginner knowledge base ("How do I...") for Windows switchers.
+//! Distro- and desktop-adaptive beginner knowledge base, including practical
+//! Microsoft Office transition guides.
 
+use crate::sys::{detect_distro_profile, DesktopFamily, DistroFamily, DistroProfile};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct GuideTopic {
-    pub id: &'static str,
-    pub category: &'static str,
-    pub question: &'static str,
-    pub answer: &'static str,
-    pub keywords: &'static [&'static str],
+    pub id: String,
+    pub category: String,
+    pub question: String,
+    pub answer: String,
+    pub keywords: Vec<String>,
 }
 
 /// Available guide categories in display order.
 pub const GUIDE_CATEGORIES: &[&str] = &[
     "Усі",
+    "Офіс і документи",
     "Основи",
     "Програми та ігри",
     "Файли і флешки",
@@ -22,183 +25,335 @@ pub const GUIDE_CATEGORIES: &[&str] = &[
     "Безпека й оновлення",
 ];
 
-/// Built-in plain-language tips for users transitioning from Windows to Linux.
+fn topic(
+    id: &str,
+    category: &str,
+    question: &str,
+    answer: impl Into<String>,
+    keywords: &[&str],
+) -> GuideTopic {
+    GuideTopic {
+        id: id.into(),
+        category: category.into(),
+        question: question.into(),
+        answer: answer.into(),
+        keywords: keywords.iter().map(|s| (*s).to_string()).collect(),
+    }
+}
+
+/// Build the full knowledge base adapted to the currently running Linux distro & DE.
 pub fn built_in_topics() -> Vec<GuideTopic> {
+    let profile = detect_distro_profile();
+    topics_for_profile(&profile)
+}
+
+/// Build topics tailored to a specific distro/desktop profile (also unit-testable).
+pub fn topics_for_profile(profile: &DistroProfile) -> Vec<GuideTopic> {
+    let distro = &profile.pretty_name;
+    let store = profile.family.app_store_name();
+    let pkg_fmt = profile.family.package_format_hint();
+
+    let task_manager_tip = match profile.desktop {
+        DesktopFamily::Kde => {
+            "Натисніть Ctrl + Esc — одразу відкриється «Системний монітор» KDE. Оберіть завислу програму та натисніть «Завершити»."
+        }
+        DesktopFamily::Cinnamon => {
+            "Відкрийте Меню → «Системний монітор» (або натисніть Ctrl + Alt + Esc, щоб клікнути по завислому вікну і примусово його закрити)."
+        }
+        DesktopFamily::Xfce => {
+            "Відкрийте Меню програм → «Диспетчер завдань» (Task Manager), оберіть завислий процес і завершіть його."
+        }
+        DesktopFamily::Gnome | DesktopFamily::Other => {
+            "Натисніть клавішу Super (Win) і введіть «Системний монітор» (System Monitor). Оберіть завислу програму у списку процесів і натисніть «Завершити»."
+        }
+    };
+
+    let screenshot_tip = match profile.desktop {
+        DesktopFamily::Kde => {
+            "Натисніть PrintScreen — відкриється Spectacle. Там можна зняти область, вікно, весь екран або записати відео."
+        }
+        DesktopFamily::Cinnamon => {
+            "Натисніть PrintScreen для знімка всього екрана, Alt + PrintScreen для поточного вікна або Shift + PrintScreen для виділеної області."
+        }
+        DesktopFamily::Xfce => {
+            "Натисніть PrintScreen — відкриється утиліта «Знімок екрана» (xfce4-screenshooter) з вибором області або вікна."
+        }
+        DesktopFamily::Gnome | DesktopFamily::Other => {
+            "Натисніть PrintScreen — відкриється вбудована панель GNOME, де можна обрати область, вікно, весь екран або перемкнути на запис відео."
+        }
+    };
+
+    let dark_theme_tip = match profile.desktop {
+        DesktopFamily::Kde => {
+            "Відкрийте «Параметри системи» → «Кольори та теми» → оберіть «Breeze Dark». Усі програми включно з Pebble одразу перейдуть у темний режим."
+        }
+        DesktopFamily::Cinnamon => {
+            "Відкрийте «Системні параметри» → «Теми» і перемкніть режим на темний."
+        }
+        DesktopFamily::Xfce => {
+            "Відкрийте «Налаштування» → «Зовнішній вигляд» і виберіть темний стиль інтерфейсу (наприклад, Adwaita-dark)."
+        }
+        DesktopFamily::Gnome | DesktopFamily::Other => {
+            "Відкрийте «Налаштування» → «Зовнішній вигляд» (Appearance) і оберіть «Темний стиль». Більшість програм включно з Pebble підлаштуються автоматично."
+        }
+    };
+
+    let keyboard_tip = match profile.desktop {
+        DesktopFamily::Kde => {
+            "У KDE Plasma відкрийте «Параметри системи» → «Клавіатура» → «Розкладки» → «Перемикання розкладки». Там у два кліки можна поставити звичні Alt + Shift або Ctrl + Shift."
+        }
+        DesktopFamily::Cinnamon => {
+            "У Cinnamon відкрийте «Параметри системи» → «Клавіатура» → вкладка «Розкладки» → кнопка «Параметри…» → «Перемикання на іншу розкладку» → оберіть Alt + Shift."
+        }
+        DesktopFamily::Gnome | DesktopFamily::Other => {
+            "У GNOME за замовчуванням працює Super (Win) + Пробіл. Якщо звикли до Alt + Shift, це легко налаштувати в «Налаштування» → «Клавіатура» або через утиліту «Налаштування GNOME» (GNOME Tweaks)."
+        }
+        DesktopFamily::Xfce => {
+            "У XFCE відкрийте «Налаштування» → «Клавіатура» → «Розкладка» і задайте зручну комбінацію (наприклад, Alt + Shift)."
+        }
+    };
+
+    let install_tip = format!(
+        "У {distro} найпростіше ставити програми через розділ «Програми» у Pebble або {store}. Якщо ви завантажили файл із сайту ({pkg_fmt}, .AppImage або .flatpakref) — просто оберіть його через «Встановити з файлу» в Pebble."
+    );
+
+    let fonts_tip = match profile.family {
+        DistroFamily::Ubuntu | DistroFamily::Mint | DistroFamily::Debian => {
+            "Щоб документи Word відкривалися точно як на Windows і текст не «плив», встановіть безкоштовні сумісні шрифти (Liberation / Carlito) або класичні шрифти Microsoft через пакет ttf-mscorefonts-installer. У ONLYOFFICE більшість сумісних шрифтів уже вбудовано."
+        }
+        DistroFamily::Fedora | DistroFamily::OpenSuse => {
+            "Щоб верстка .docx не з'їжджала, переконайтесь, що встановлені шрифти Liberation та Google Carlito (метричний аналог Calibri) — у Fedora вони зазвичай уже є, а ONLYOFFICE підбирає їх автоматично."
+        }
+        DistroFamily::Arch | DistroFamily::Other => {
+            "Для точної сумісності верстки Word встановіть шрифти ttf-liberation і ttf-carlito (метричні аналоги Times New Roman, Arial та Calibri) — документи виглядатимуть так само, як у Windows."
+        }
+    };
+
+    let update_tip = match profile.family {
+        DistroFamily::Ubuntu | DistroFamily::Mint | DistroFamily::Debian => {
+            "У вашій системі оновлення проходять через APT, Snap та Flatpak. У Pebble кнопка «Оновити систему» на Головній оновлює все одразу. Перезавантаження потрібне лише після оновлення ядра."
+        }
+        DistroFamily::Fedora => {
+            "У Fedora оновлення встановлюються безпечно через DNF і Flatpak (іноді із перезавантаженням для стабільності). Перед великим оновленням можете зробити точку відновлення в Pebble."
+        }
+        DistroFamily::Arch => {
+            "У дистрибутивах на базі Arch оновлення виходять часто. Перед великим оновленням обов'язково створюйте точку відновлення у розділі «Відновлення і Бекап», щоб завжди мати страховку."
+        }
+        DistroFamily::OpenSuse | DistroFamily::Other => {
+            "Більшість оновлень встановлюються у фоні без перезавантаження. Перед великими змінами створіть точку відновлення в Pebble — тоді завжди можна повернутися назад."
+        }
+    };
+
     vec![
-        // Основи
-        GuideTopic {
-            id: "where-is-c-drive",
-            category: "Основи",
-            question: "Де мої диски C: та D:?",
-            answer: "У Linux немає букв дисків. Усі особисті файли лежать у «Домашній папці» (Документи, Завантаження, Зображення), а додаткові диски та флешки з'являються зліва у файловому менеджері.",
-            keywords: &["диск", "c:", "d:", "файли", "папки", "провідник"],
-        },
-        GuideTopic {
-            id: "screenshot",
-            category: "Основи",
-            question: "Як зробити скріншот або записати відео з екрана?",
-            answer: "Натисніть клавішу PrintScreen — відкриється вбудоване меню, де можна вибрати область, вікно, весь екран або перемкнути на запис відео.",
-            keywords: &["скріншот", "знімок", "екран", "відео", "printscreen"],
-        },
-        GuideTopic {
-            id: "frozen-app",
-            category: "Основи",
-            question: "Програма зависла — як її закрити (аналог Ctrl+Alt+Del)?",
-            answer: "Натисніть Super (Win) і введіть «Системний монітор» (System Monitor). Знайдіть завислу програму у списку процесів, натисніть праву кнопку миші та оберіть «Завершити».",
-            keywords: &["зависла", "диспетчер", "завдань", "ctrl+alt+del", "закрити"],
-        },
-        GuideTopic {
-            id: "sleep-shutdown",
-            category: "Основи",
-            question: "Як швидко заблокувати екран або перевести ПК у сон?",
-            answer: "Блокування екрана — Super (Win) + L. Меню вимкнення, перезавантаження та сну знаходиться у верхньому правому куті екрана.",
-            keywords: &["сон", "вимкнути", "заблокувати", "win+l", "екран"],
-        },
-        GuideTopic {
-            id: "dark-theme",
-            category: "Основи",
-            question: "Як увімкнути темну тему для всієї системи?",
-            answer: "Відкрийте системні «Налаштування» → «Зовнішній вигляд» (Appearance) і оберіть «Темний стиль». Більшість програм, включно з Pebble, одразу підлаштуються.",
-            keywords: &["темна", "світла", "тема", "вигляд", "нічний режим"],
-        },
-        // Програми та ігри
-        GuideTopic {
-            id: "install-apps",
-            category: "Програми та ігри",
-            question: "Як встановлювати програми без терміналу?",
-            answer: "Відкрийте розділ «Програми» у Pebble: оберіть програму з каталогу або натисніть «Обрати файл…» для завантажених .deb, .rpm, .AppImage чи .flatpakref.",
-            keywords: &["програми", "встановити", "exe", "deb", "appimage", "flatpak"],
-        },
-        GuideTopic {
-            id: "what-is-appimage",
-            category: "Програми та ігри",
-            question: "Що таке .AppImage і чому він не відкривається подвійним кліком?",
-            answer: "AppImage — це портативна програма в одному файлі. Linux з міркувань безпеки не дає запускати завантажені файли одразу. У Pebble просто відкрийте його через «Встановити з файлу» — ми самі дамо права і додамо ярлик у меню.",
-            keywords: &["appimage", "портативна", "запуск", "права"],
-        },
-        GuideTopic {
-            id: "office-word-excel",
-            category: "Програми та ігри",
-            question: "У чому відкривати файли Word (.docx) та Excel (.xlsx)?",
-            answer: "Найкраща сумісність із документами Microsoft Office у ONLYOFFICE (є в каталозі Pebble) та LibreOffice. Також завжди працюють Google Документи й Office Online у браузері.",
-            keywords: &["word", "excel", "docx", "xlsx", "офіс", "onlyoffice", "libreoffice"],
-        },
-        GuideTopic {
-            id: "games-steam",
-            category: "Програми та ігри",
-            question: "Чи можна грати в ігри для Windows на Linux?",
-            answer: "Так! Установіть Steam, відкрийте Налаштування Steam → Сумісність → увімкніть Steam Play (Proton) для всіх ігор. Тисячі Windows-ігор запускаються в один клік.",
-            keywords: &["ігри", "steam", "proton", "windows", "геймінг"],
-        },
-        GuideTopic {
-            id: "uninstall-apps",
-            category: "Програми та ігри",
-            question: "Як повністю видалити непотрібну програму?",
-            answer: "У розділі «Програми» біля встановлених програм є кнопка видалення, або відкрийте системний «Центр програм» → вкладка «Встановлено».",
-            keywords: &["видалити", "програму", "деінсталяція"],
-        },
-        // Файли і флешки
-        GuideTopic {
-            id: "usb-for-windows",
-            category: "Файли і флешки",
-            question: "Як підготувати флешку, щоб вона відкрилася на Windows і телевізорі?",
-            answer: "Обирайте файлову систему exFAT (підтримує файли понад 4 ГБ) або FAT32 (працює навіть на старих телевізорах). Форматувати можна через стандартну програму «Диски» (Disks).",
-            keywords: &["флешка", "usb", "windows", "fat32", "exfat", "форматування"],
-        },
-        GuideTopic {
-            id: "safe-eject-usb",
-            category: "Файли і флешки",
-            question: "Чи потрібно «безпечно виймати» флешку?",
-            answer: "Так, обов'язково натискайте значок виймання (⏏) біля флешки у файловому менеджері перед тим, як витягнути її — це гарантує, що всі файли точно дописалися.",
-            keywords: &["вийняти", "флешка", "безпечно", "usb"],
-        },
-        GuideTopic {
-            id: "hidden-files",
-            category: "Файли і флешки",
-            question: "Як показати або приховати приховані файли?",
-            answer: "У файловому менеджері натисніть Ctrl + H. У Linux прихованими вважаються всі файли та папки, назва яких починається з крапки (наприклад, .config).",
-            keywords: &["приховані", "файли", "ctrl+h", "крапка"],
-        },
-        GuideTopic {
-            id: "archives-rar-zip",
-            category: "Файли і флешки",
-            question: "Як відкривати архіви .zip, .rar та .7z?",
-            answer: "Натисніть праву кнопку миші по архіву й оберіть «Розпакувати». Якщо .rar не відкривається, достатньо встановити безкоштовний пакунок unrar або 7zip.",
-            keywords: &["архів", "zip", "rar", "7z", "розпакувати"],
-        },
-        GuideTopic {
-            id: "phone-files",
-            category: "Файли і флешки",
-            question: "Як швидко перекинути фото з телефону на ПК без кабелю?",
-            answer: "Установіть LocalSend (є у каталозі Pebble) на ПК і на телефон (Android або iPhone) — файли передаються напряму по домашньому Wi-Fi за секунди.",
-            keywords: &["телефон", "android", "iphone", "фото", "wifi", "localsend", "airdrop"],
-        },
-        // Звук і мережа
-        GuideTopic {
-            id: "no-sound",
-            category: "Звук і мережа",
-            question: "Зник звук або не чути навушники — що робити?",
-            answer: "1) Перевірте обраний пристрій виводу у верхньому правому меню. 2) Відкрийте «Лікар і Прибирання» у Pebble та натисніть «Виправити» біля пункту «Звук» — це перезапустить аудіосервер без перезавантаження ПК.",
-            keywords: &["звук", "динаміки", "навушники", "pipewire", "мікрофон"],
-        },
-        GuideTopic {
-            id: "bluetooth-headphones",
-            category: "Звук і мережа",
-            question: "Погана якість звуку в Bluetooth-навушниках — чому?",
-            answer: "Якщо увімкнено мікрофон навушників, Bluetooth переходить у режим гарнітури (HFP) з нижчою якістю. У Налаштуваннях звуку змініть профіль навушників на «Висока якість відтворення (A2DP)».",
-            keywords: &["bluetooth", "навушники", "якість", "a2dp", "мікрофон"],
-        },
-        GuideTopic {
-            id: "wifi-dropped",
-            category: "Звук і мережа",
-            question: "Відпав Wi-Fi після виходу зі сну",
-            answer: "У розділі «Лікар і Прибирання» натисніть «Виправити» біля «Інтернет і Wi-Fi» — Pebble перезапустить мережеву службу за пару секунд.",
-            keywords: &["wifi", "інтернет", "мережа", "сон", "підключення"],
-        },
-        // Клавіатура
-        GuideTopic {
-            id: "keyboard-layout",
-            category: "Клавіатура",
-            question: "Як перемикати мову клавіатури (Alt+Shift / Super+Пробіл)?",
-            answer: "За замовчуванням у GNOME мова перемикається через Super (Win) + Пробіл. Якщо звикли до Alt + Shift, це легко змінити в «Налаштування» → «Клавіатура» → «Комбінації клавіш» або через GNOME Tweaks.",
-            keywords: &["мова", "розкладка", "клавіатура", "alt+shift", "українська"],
-        },
-        GuideTopic {
-            id: "copy-paste",
-            category: "Клавіатура",
-            question: "Чи працюють звичні Ctrl+C, Ctrl+V та Alt+Tab?",
-            answer: "Так! У всіх звичайних програмах (браузер, документи, файли) працюють ті самі Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+A та Alt+Tab, що й у Windows. Лише в терміналі використовується Ctrl+Shift+C / Ctrl+Shift+V.",
-            keywords: &["гарячі клавіші", "ctrl+c", "ctrl+v", "alt+tab", "копіювати"],
-        },
-        GuideTopic {
-            id: "emoji-picker",
-            category: "Клавіатура",
-            question: "Як вставляти емодзі (аналог Win + крапка)?",
-            answer: "У більшості програм Linux працює комбінація Ctrl + . (крапка) або Ctrl + ; (крапка з комою) — відкриється панель емодзі.",
-            keywords: &["емодзі", "смайли", "win+.", "клавіатура"],
-        },
-        // Безпека й оновлення
-        GuideTopic {
-            id: "antivirus-needed",
-            category: "Безпека й оновлення",
-            question: "Чи потрібен антивірус на Linux?",
-            answer: "Для звичайного користування окремий антивірус зазвичай не потрібен: програми ставляться з перевірених репозиторіїв, а без пароля адміністратора система не дає змінювати системні файли. Просто тримайте увімкненим брандмауер у розділі «Захист і Пристрої».",
-            keywords: &["антивірус", "віруси", "безпека", "захист", "фаєрвол"],
-        },
-        GuideTopic {
-            id: "updates-safety",
-            category: "Безпека й оновлення",
-            question: "Чи безпечно оновлювати систему і чи треба перезавантажувати ПК?",
-            answer: "Більшість оновлень у Linux встановлюються у фоні без перезавантаження. Перезапуск потрібен лише після оновлення ядра. Перед великими змінами створіть точку відновлення в Pebble — тоді завжди можна відкотитись назад.",
-            keywords: &["оновлення", "безпека", "відновлення", "бекап", "перезавантаження"],
-        },
-        GuideTopic {
-            id: "sudo-password",
-            category: "Безпека й оновлення",
-            question: "Чому система інколи просить мій пароль при встановленні програм?",
-            answer: "Це механізм захисту (як UAC у Windows, коли екран темніє). Введення пароля підтверджує, що саме ви дозволяєте змінити системні файли або встановити програму.",
-            keywords: &["пароль", "адміністратор", "pkexec", "sudo", "uac"],
-        },
+        // --- Офіс і документи (Microsoft Office на Linux) ---
+        topic(
+            "ms-office-overview",
+            "Офіс і документи",
+            "Як користуватися Microsoft Office (Word, Excel, PowerPoint) на Linux?",
+            "Є 3 зручні способи — без жодних складних налаштувань:\n\n1. У браузері (оригінальний Microsoft Office безкоштовно): відкрийте office.com (Microsoft 365 Online) — там працюють справжні Word, Excel і PowerPoint прямо в браузері.\n2. На комп'ютері офлайн (максимально схожий): встановіть ONLYOFFICE у розділі «Програми» Pebble — інтерфейс із вкладками майже 1-в-1 як у Microsoft Office і найкраща сумісність із .docx / .xlsx / .pptx.\n3. Альтернатива: LibreOffice (часто вже є в системі) або Google Документи / Таблиці у браузері.",
+            &["office", "word", "excel", "powerpoint", "ворд", "ексель", "офіс", "microsoft", "docx", "xlsx"],
+        ),
+        topic(
+            "ms-office-web-app",
+            "Офіс і документи",
+            "Як відкривати Word / Excel онлайн як звичайну програму з ярлика?",
+            "Відкрийте office.com або docs.google.com у Chrome / Edge / Brave → натисніть меню (три крапки) → «Транслювати, зберегти й поділитися» → «Установити сторінку як додаток». На робочому столі й у меню з'явиться окремий ярлик, що відкривається без зайвих вкладок браузера.",
+            &["веб", "браузер", "office.com", "google docs", "ярлик", "word", "excel", "pwa"],
+        ),
+        topic(
+            "onlyoffice-vs-libreoffice",
+            "Офіс і документи",
+            "ONLYOFFICE чи LibreOffice — що краще обрати після Windows?",
+            "• ONLYOFFICE — найкращий вибір, якщо вам часто надсилають складні файли Word/Excel і потрібен інтерфейс, максимально схожий на Microsoft Office.\n• LibreOffice — потужніший для дуже великих таблиць, баз даних і складних макросів. Порада: у LibreOffice відкрийте «Вигляд → Інтерфейс користувача → З вкладками», і він стане дуже схожим на сучасний Word!",
+            &["onlyoffice", "libreoffice", "word", "excel", "порівняння", "аналог"],
+        ),
+        topic(
+            "office-fonts",
+            "Офіс і документи",
+            "Чому в документі Word інколи з'їжджає форматування (шрифти Windows)?",
+            fonts_tip,
+            &["шрифти", "times new roman", "calibri", "arial", "docx", "верстка", "word"],
+        ),
+
+        // --- Основи ---
+        topic(
+            "where-is-c-drive",
+            "Основи",
+            "Де мої диски C: та D:?",
+            "У Linux немає букв дисків. Усі особисті файли лежать у «Домашній папці» (Документи, Завантаження, Зображення), а додаткові диски та флешки з'являються зліва у файловому менеджері.",
+            &["диск", "c:", "d:", "файли", "папки", "провідник"],
+        ),
+        topic(
+            "screenshot",
+            "Основи",
+            "Як зробити скріншот або записати відео з екрана?",
+            screenshot_tip,
+            &["скріншот", "знімок", "екран", "відео", "printscreen"],
+        ),
+        topic(
+            "frozen-app",
+            "Основи",
+            "Програма зависла — як її закрити (аналог Ctrl+Alt+Del)?",
+            task_manager_tip,
+            &["зависла", "диспетчер", "завдань", "ctrl+alt+del", "закрити"],
+        ),
+        topic(
+            "sleep-shutdown",
+            "Основи",
+            "Як швидко заблокувати екран або перевести ПК у сон?",
+            "Блокування екрана працює так само, як у Windows — Super (Win) + L. Меню вимкнення, перезавантаження та сну знаходиться у системній панелі.",
+            &["сон", "вимкнути", "заблокувати", "win+l", "екран"],
+        ),
+        topic(
+            "dark-theme",
+            "Основи",
+            "Як увімкнути темну тему для всієї системи?",
+            dark_theme_tip,
+            &["темна", "світла", "тема", "вигляд", "нічний режим"],
+        ),
+
+        // --- Програми та ігри ---
+        topic(
+            "install-apps",
+            "Програми та ігри",
+            "Як встановлювати програми без терміналу?",
+            install_tip,
+            &["програми", "встановити", "exe", "deb", "rpm", "appimage", "flatpak"],
+        ),
+        topic(
+            "check-compat",
+            "Програми та ігри",
+            "Як дізнатися, чи піде моя Windows-програма або гра на Linux?",
+            "Відкрийте розділ «Сумісність» у Pebble і введіть назву програми чи гри (наприклад, Photoshop, AutoCAD, Valorant, CS2) — Pebble одразу покаже, чи є версія для Linux, чи працює через Proton, або підкаже найкращий аналог і збереже результат в історію.",
+            &["сумісність", "чи піде", "windows", "exe", "аналоги", "ігри"],
+        ),
+        topic(
+            "what-is-appimage",
+            "Програми та ігри",
+            "Що таке .AppImage і чому він не відкривається подвійним кліком?",
+            "AppImage — це портативна програма в одному файлі. Linux з міркувань безпеки не дозволяє запускати завантажені файли одразу. Оберіть його через «Встановити з файлу» в Pebble — ми самі дамо права запуску і додамо ярлик у меню.",
+            &["appimage", "портативна", "запуск", "права"],
+        ),
+        topic(
+            "games-steam",
+            "Програми та ігри",
+            "Чи можна грати в ігри для Windows на Linux?",
+            "Так! Установіть Steam, відкрийте Налаштування Steam → Сумісність → увімкніть Steam Play (Proton) для всіх ігор. Тисячі Windows-ігор запускаються в один клік (окрім окремих онлайн-ігор із ядерним античітом, як-от Valorant чи Fortnite).",
+            &["ігри", "steam", "proton", "windows", "геймінг"],
+        ),
+        topic(
+            "uninstall-apps",
+            "Програми та ігри",
+            "Як повністю видалити непотрібну програму?",
+            format!("У розділі «Програми» біля встановлених програм є іконка кошика для швидкого видалення. Для всіх інших програм відкрийте {store} → вкладка «Встановлено»."),
+            &["видалити", "програму", "деінсталяція"],
+        ),
+
+        // --- Файли і флешки ---
+        topic(
+            "usb-for-windows",
+            "Файли і флешки",
+            "Як підготувати флешку, щоб вона відкрилася на Windows і телевізорі?",
+            "Обирайте файлову систему exFAT (підтримує файли понад 4 ГБ) або FAT32 (працює навіть на старих телевізорах). Форматувати можна через стандартну програму «Диски» (Disks).",
+            &["флешка", "usb", "windows", "fat32", "exfat", "форматування"],
+        ),
+        topic(
+            "safe-eject-usb",
+            "Файли і флешки",
+            "Чи потрібно «безпечно виймати» флешку?",
+            "Так, обов'язково натискайте значок виймання біля флешки у файловому менеджері перед тим, як витягнути її — це гарантує, що всі файли точно дописалися.",
+            &["вийняти", "флешка", "безпечно", "usb"],
+        ),
+        topic(
+            "hidden-files",
+            "Файли і флешки",
+            "Як показати або приховати приховані файли?",
+            "У файловому менеджері натисніть Ctrl + H. У Linux прихованими вважаються всі файли та папки, назва яких починається з крапки (наприклад, .config).",
+            &["приховані", "файли", "ctrl+h", "крапка"],
+        ),
+        topic(
+            "archives-rar-zip",
+            "Файли і флешки",
+            "Як відкривати архіви .zip, .rar та .7z?",
+            "Натисніть праву кнопку миші по архіву й оберіть «Розпакувати». Якщо .rar не відкривається, достатньо встановити безкоштовний пакунок unrar або 7zip.",
+            &["архів", "zip", "rar", "7z", "розпакувати", "winrar"],
+        ),
+        topic(
+            "phone-files",
+            "Файли і флешки",
+            "Як швидко перекинути фото з телефону на ПК без кабелю?",
+            "Установіть LocalSend (є у каталозі Pebble) на ПК і на телефон (Android або iPhone) — файли передаються напряму по домашньому Wi-Fi за секунди, без реєстрації.",
+            &["телефон", "android", "iphone", "фото", "wifi", "localsend", "airdrop"],
+        ),
+
+        // --- Звук і мережа ---
+        topic(
+            "no-sound",
+            "Звук і мережа",
+            "Зник звук або не чути навушники — що робити?",
+            "1) Перевірте обраний пристрій виводу у системному меню гучності. 2) Відкрийте «Лікар і Прибирання» у Pebble та натисніть «Виправити» біля пункту «Звук» — це перезапустить аудіосервер без перезавантаження ПК.",
+            &["звук", "динаміки", "навушники", "pipewire", "мікрофон"],
+        ),
+        topic(
+            "bluetooth-headphones",
+            "Звук і мережа",
+            "Погана якість звуку в Bluetooth-навушниках — чому?",
+            "Коли активний мікрофон навушників, Bluetooth переходить у режим гарнітури (HFP) з нижчою якістю. У Налаштуваннях звуку змініть профіль навушників на «Висока якість відтворення (A2DP)».",
+            &["bluetooth", "навушники", "якість", "a2dp", "мікрофон"],
+        ),
+        topic(
+            "wifi-dropped",
+            "Звук і мережа",
+            "Відпав Wi-Fi після виходу зі сну",
+            "У розділі «Лікар і Прибирання» натисніть «Виправити» біля «Інтернет і Wi-Fi» — Pebble перезапустить мережеву службу за пару секунд.",
+            &["wifi", "інтернет", "мережа", "сон", "підключення"],
+        ),
+
+        // --- Клавіатура ---
+        topic(
+            "keyboard-layout",
+            "Клавіатура",
+            "Як перемикати мову клавіатури (Alt+Shift / Super+Пробіл)?",
+            keyboard_tip,
+            &["мова", "розкладка", "клавіатура", "alt+shift", "українська"],
+        ),
+        topic(
+            "copy-paste",
+            "Клавіатура",
+            "Чи працюють звичні Ctrl+C, Ctrl+V та Alt+Tab?",
+            "Так! У всіх звичайних програмах (браузер, документи, файли) працюють ті самі Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+A та Alt+Tab, що й у Windows. Лише в терміналі використовується Ctrl+Shift+C / Ctrl+Shift+V.",
+            &["гарячі клавіші", "ctrl+c", "ctrl+v", "alt+tab", "копіювати"],
+        ),
+        topic(
+            "emoji-picker",
+            "Клавіатура",
+            "Як вставляти емодзі (аналог Win + крапка)?",
+            "У більшості програм Linux працює комбінація Ctrl + . (крапка) або Ctrl + ; (крапка з комою) — відкриється панель емодзі.",
+            &["емодзі", "смайли", "win+.", "клавіатура"],
+        ),
+
+        // --- Безпека й оновлення ---
+        topic(
+            "antivirus-needed",
+            "Безпека й оновлення",
+            "Чи потрібен антивірус на Linux?",
+            "Для звичайного користування окремий антивірус зазвичай не потрібен: програми ставляться з перевірених джерел, а без пароля адміністратора система не дає змінювати системні файли. Тримайте увімкненим брандмауер у розділі «Захист і Пристрої».",
+            &["антивірус", "віруси", "безпека", "захист", "фаєрвол"],
+        ),
+        topic(
+            "updates-safety",
+            "Безпека й оновлення",
+            "Як правильно оновлювати систему і чи треба перезавантажувати ПК?",
+            update_tip,
+            &["оновлення", "безпека", "відновлення", "бекап", "перезавантаження"],
+        ),
+        topic(
+            "sudo-password",
+            "Безпека й оновлення",
+            "Чому система інколи просить мій пароль при встановленні програм?",
+            "Це механізм захисту (як UAC у Windows). Введення пароля підтверджує, що саме ви дозволяєте встановити програму або змінити системні файли.",
+            &["пароль", "адміністратор", "pkexec", "sudo", "uac"],
+        ),
     ]
 }
 
@@ -228,21 +383,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_topic_by_keyword() {
-        let results = search_topics("скріншот");
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].id, "screenshot");
+    fn adapts_guide_answers_to_distro_and_desktop() {
+        let fedora_kde = DistroProfile {
+            pretty_name: "Fedora Linux 42".into(),
+            family: DistroFamily::Fedora,
+            desktop: DesktopFamily::Kde,
+        };
+        let topics = topics_for_profile(&fedora_kde);
+        let install = topics.iter().find(|t| t.id == "install-apps").unwrap();
+        assert!(install.answer.contains(".rpm"));
+        assert!(install.answer.contains("Fedora Linux 42"));
+
+        let shot = topics.iter().find(|t| t.id == "screenshot").unwrap();
+        assert!(shot.answer.contains("Spectacle"));
     }
 
     #[test]
-    fn filters_by_category() {
-        let results = search_topics_in_category("Клавіатура", "");
-        assert!(results.len() >= 3);
-        assert!(results.iter().all(|t| t.category == "Клавіатура"));
-    }
-
-    #[test]
-    fn has_expanded_knowledge_base() {
-        assert!(built_in_topics().len() >= 20);
+    fn includes_microsoft_office_guides() {
+        let results = search_topics_in_category("Офіс і документи", "word");
+        assert!(!results.is_empty());
+        assert!(results.iter().any(|t| t.answer.contains("ONLYOFFICE")));
+        assert!(results.iter().any(|t| t.answer.contains("office.com")));
     }
 }

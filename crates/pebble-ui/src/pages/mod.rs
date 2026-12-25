@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod compat;
 pub mod doctor;
 pub mod guide;
 pub mod home;

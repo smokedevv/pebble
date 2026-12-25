@@ -3,14 +3,34 @@ use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use pebble_core::guide::{self, GUIDE_CATEGORIES};
+use pebble_core::sys;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 pub fn build_page() -> gtk::Widget {
     let (scroll, content) = page_container();
 
+    let profile = sys::detect_distro_profile();
+    let context_row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
+
+    let distro_pill = gtk::Label::builder()
+        .label(format!(
+            "Адаптовано під: {} · {}",
+            profile.pretty_name,
+            profile.desktop.display_name()
+        ))
+        .xalign(0.0)
+        .css_classes(["pebble-pill-neutral"])
+        .build();
+    context_row.append(&distro_pill);
+    content.append(&context_row);
+
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Пошук підказки (наприклад: скріншот, диск C, флешка, звук, ігри)...")
+        .placeholder_text("Пошук підказки (наприклад: Word, Office, скріншот, диск C, флешка)...")
         .hexpand(true)
         .build();
     content.append(&search);
