@@ -96,7 +96,8 @@
       <div class="actions">
         <button class="primary" id="download-btn">Завантажити .json для Pebble</button>
         <button id="copy-btn">Скопіювати JSON</button>
-        <a class="btn" id="github-pr-btn" href="https://github.com/smokedevv/pebble/issues/new?title=New+translation" target="_blank" rel="noopener">Надіслати переклад на GitHub</a>
+        <a class="btn" href="https://crowdin.com" target="_blank" rel="noopener">Crowdin Open Source</a>
+        <a class="btn" id="github-pr-btn" href="https://github.com/smokedevv/pebble/issues/new?title=New+translation" target="_blank" rel="noopener">Надіслати на GitHub</a>
         <span class="progress" id="progress-badge">0 / 0</span>
       </div>
     </section>
@@ -107,8 +108,8 @@
   </div>
 
   <script>
-    const RAW_EN = "https://raw.githubusercontent.com/smokedevv/pebble/main/locales/en.json";
-    const RAW_UK = "https://raw.githubusercontent.com/smokedevv/pebble/main/locales/uk.json";
+    const RAW_EN = "../locales/en.json";
+    const RAW_UK = "../locales/uk.json";
     const FALLBACK = {
       "nav.home": "Home", "nav.apps": "Apps", "nav.compat": "Compatibility",
       "nav.tools": "Files & Converter", "nav.doctor": "Doctor & Cleaner",

@@ -1,17 +1,21 @@
-# Переклади Pebble / Community Translations
+# Переклади Pebble (Crowdin + Веб-студія)
 
-**Pebble** підтримує відкриті JSON-пакети мов! Будь-хто може додати власну мову без редагування Rust-коду.
+**Pebble** використовує стандартні плоскі JSON-файли в `locales/`, повністю готові для **Crowdin** та онлайн-перекладу.
 
-## Як створити свій переклад
+## 1. Crowdin (для спільноти — рекомендовано)
 
-### Спосіб 1: Веб-студія перекладів (найпростіший)
-1. Відкрийте `web/translate/index.html` (або сторінку **GitHub Pages** репозиторію: `https://smokedevv.github.io/pebble/translate/`).
-2. Вкажіть код мови (наприклад, `pl`, `de`, `es`, `fr`) та її назву (`Polski`, `Deutsch`).
-3. Перекладіть рядки поруч із українським та англійським оригіналом.
-4. Натисніть **«Завантажити .json»** — файл одразу можна завантажити в Pebble через меню вибору мови → **«Імпортувати переклад (.json)»**.
-5. Щоб ваша мова увійшла в офіційний реліз для всіх користувачів, відкрийте Pull Request або Issue з цим файлом у `locales/<code>.json`.
+У корені репозиторію вже налаштовано [`crowdin.yml`](../crowdin.yml), який синхронізує вихідний файл `/locales/en.json` із перекладами `/locales/%two_letters_code%.json`.
 
-### Спосіб 2: Вручну або через Crowdin / Weblate
-- Скопіюйте `locales/en.json` у `locales/<код>.json` та заповніть значення.
-- Плоский формат `key: value` на 100% сумісний із безкоштовними платформами локалізації для open-source (**Weblate** і **Crowdin**).
-- Локально Pebble автоматично підхоплює всі файли з папки `~/.local/share/Pebble/locales/*.json`.
+### Як підключити проєкт на Crowdin (за 2 хвилини, безкоштовно для Open Source):
+1. Подайте заявку на безкоштовний **Crowdin Open Source** план на [crowdin.com/page/open-source-project-setup-request](https://crowdin.com/page/open-source-project-setup-request) (репозиторій `smokedevv/pebble`, ліцензія MIT).
+2. У створеному проєкті на Crowdin відкрийте **Integrations → GitHub → Connect repository → `smokedevv/pebble`**.
+3. Crowdin автоматично підхопить `crowdin.yml`, завантажить `locales/en.json` і створюватиме Pull Request'и з новими мовами (`locales/pl.json`, `locales/de.json`, `locales/es.json` тощо).
+
+## 2. Онлайн веб-студія (GitHub Pages)
+
+Також працює живий онлайн-редактор перекладів без реєстрації:
+**https://smokedevv.github.io/pebble/translate/**
+
+## 3. Автоматичне завантаження мов у Pebble
+
+У вікні вибору мови всередині Pebble є кнопка **«Оновити мови спільноти»** — вона автоматично завантажує всі нові переклади з `locales/*.json` на GitHub у `~/.local/share/Pebble/locales/` без перевстановлення програми.

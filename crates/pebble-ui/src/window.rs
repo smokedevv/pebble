@@ -365,9 +365,58 @@ pub fn show_language_dialog(
     import_row.add_suffix(&import_btn);
     community_group.add(&import_row);
 
+    let sync_row = adw::ActionRow::builder()
+        .title(loc.pick("Оновити мови спільноти (Crowdin / GitHub)", "Sync Community Languages (Crowdin / GitHub)"))
+        .subtitle(loc.pick(
+            "Завантажує нові переклади напряму з репозиторію без оновлення Pebble",
+            "Downloads newly merged translations without reinstalling Pebble",
+        ))
+        .build();
+    let sync_btn = gtk::Button::builder()
+        .label(loc.pick("Оновити", "Sync"))
+        .valign(gtk::Align::Center)
+        .build();
+    {
+        let win_c = window.clone();
+        let dlg_c = dialog.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        sync_btn.connect_clicked(move |btn| {
+            btn.set_sensitive(false);
+            let b_c = btn.clone();
+            let w = win_c.clone();
+            let d = dlg_c.clone();
+            let ov = ov_c.clone();
+            let l = loc_c.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let res = gtk::gio::spawn_blocking(core_i18n::sync_community_locales).await;
+                b_c.set_sensitive(true);
+                match res {
+                    Ok(Ok(count)) => {
+                        show_toast(
+                            &ov,
+                            &format!(
+                                "{}: {count}",
+                                l.pick("Завантажено нових мов спільноти", "Community languages synced")
+                            ),
+                        );
+                        if count > 0 {
+                            d.close();
+                            show_language_dialog(&w, &ov, &l);
+                        }
+                    }
+                    Ok(Err(err)) => show_toast(&ov, &format!("{err}")),
+                    Err(_) => {}
+                }
+            });
+        });
+    }
+    sync_row.add_suffix(&sync_btn);
+    community_group.add(&sync_row);
+
     let web_row = adw::ActionRow::builder()
         .title(loc.t("lang.portal_btn"))
-        .subtitle(core_i18n::TRANSLATION_REPO_URL)
+        .subtitle(core_i18n::TRANSLATION_PORTAL_URL)
         .build();
     let web_btn = gtk::Button::builder()
         .label(loc.pick("Відкрити", "Open"))
@@ -375,7 +424,7 @@ pub fn show_language_dialog(
         .build();
     web_btn.connect_clicked(|_| {
         let _ = std::process::Command::new("xdg-open")
-            .arg(core_i18n::TRANSLATION_REPO_URL)
+            .arg(core_i18n::TRANSLATION_PORTAL_URL)
             .spawn();
     });
     web_row.add_suffix(&web_btn);

@@ -1,7 +1,7 @@
 //! Extensible JSON localization engine supporting built-in locales (uk, en)
 //! plus user-imported community language packs in `~/.local/share/Pebble/locales/`.
 
-use crate::sys::home_dir;
+use crate::sys::{command_exists, home_dir, run_command};
 use crate::{PebbleError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -15,6 +15,8 @@ pub const TRANSLATION_PORTAL_URL: &str =
     "https://smokedevv.github.io/pebble/translate/";
 pub const TRANSLATION_REPO_URL: &str =
     "https://github.com/smokedevv/pebble/tree/main/locales";
+const LOCALES_API_URL: &str =
+    "https://api.github.com/repos/smokedevv/pebble/contents/locales";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LanguageInfo {
@@ -214,6 +216,56 @@ pub fn import_locale_file(source: &Path) -> Result<LanguageInfo> {
         author,
         built_in: false,
     })
+}
+
+/// Download any community/Crowdin `.json` language packs merged into `smokedevv/pebble/locales/`.
+pub fn sync_community_locales() -> Result<usize> {
+    if !command_exists("curl") {
+        return Err(PebbleError::CommandFailed(
+            "Для завантаження перекладів потрібен curl".into(),
+        ));
+    }
+
+    let list_json = run_command(
+        "curl",
+        &[
+            "-fsSL",
+            "--max-time",
+            "10",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: Pebble-i18n",
+            LOCALES_API_URL,
+        ],
+    )?;
+
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&list_json)
+        .map_err(|e| PebbleError::CommandFailed(format!("Помилка відповіді GitHub: {e}")))?;
+
+    let dir = custom_locales_dir()
+        .ok_or_else(|| PebbleError::InvalidInput("Не знайдено папку HOME".into()))?;
+    fs::create_dir_all(&dir)?;
+
+    let mut downloaded = 0usize;
+    for entry in entries {
+        let Some(name) = entry.get("name").and_then(|n| n.as_str()) else {
+            continue;
+        };
+        if !name.ends_with(".json") || name == "uk.json" || name == "en.json" {
+            continue;
+        }
+        let Some(dl_url) = entry.get("download_url").and_then(|u| u.as_str()) else {
+            continue;
+        };
+        if let Ok(content) = run_command("curl", &["-fsSL", "--max-time", "10", dl_url]) {
+            if parse_map(&content).is_some() && fs::write(dir.join(name), content).is_ok() {
+                downloaded += 1;
+            }
+        }
+    }
+
+    Ok(downloaded)
 }
 
 pub fn normalize_code(code: &str) -> String {
