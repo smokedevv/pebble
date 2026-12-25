@@ -1,10 +1,9 @@
-use crate::i18n::tr;
+use crate::i18n::SharedLocale;
 use crate::pages::{page_container, show_toast};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use pebble_core::apps::{self, AppStatus, InstallSource, SystemAppInventory};
-use pebble_core::settings::Language;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -21,7 +20,7 @@ const APP_CATEGORIES: &[&str] = &[
 pub fn build_page(
     window: &adw::ApplicationWindow,
     toast_overlay: &adw::ToastOverlay,
-    lang: Language,
+    loc: &SharedLocale,
 ) -> gtk::Widget {
     let (scroll, content) = page_container();
 
@@ -33,12 +32,14 @@ pub fn build_page(
         .css_classes(["pebble-drop-zone"])
         .build();
 
-    let drop_icon = gtk::Image::builder()
-        .icon_name("document-open-symbolic")
-        .pixel_size(26)
-        .valign(gtk::Align::Center)
-        .css_classes(["dim-label"])
-        .build();
+    drop_zone.append(
+        &gtk::Image::builder()
+            .icon_name("document-open-symbolic")
+            .pixel_size(26)
+            .valign(gtk::Align::Center)
+            .css_classes(["dim-label"])
+            .build(),
+    );
 
     let drop_text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -48,11 +49,7 @@ pub fn build_page(
 
     drop_text.append(
         &gtk::Label::builder()
-            .label(tr(
-                lang,
-                "Перетягніть файл сюди або оберіть вручну",
-                "Drag & drop a package file here or browse",
-            ))
+            .label(loc.t("apps.drop_title"))
             .xalign(0.0)
             .wrap(true)
             .css_classes(["heading"])
@@ -60,11 +57,7 @@ pub fn build_page(
     );
     drop_text.append(
         &gtk::Label::builder()
-            .label(tr(
-                lang,
-                "Підтримує .deb, .rpm, .AppImage, .flatpakref та архіви — встановлює без терміналу",
-                "Supports .deb, .rpm, .AppImage, .flatpakref, and archives — no terminal needed",
-            ))
+            .label(loc.t("apps.drop_desc"))
             .xalign(0.0)
             .wrap(true)
             .css_classes(["caption", "dim-label"])
@@ -72,16 +65,14 @@ pub fn build_page(
     );
 
     let pick_btn = gtk::Button::builder()
-        .label(tr(lang, "Обрати файл…", "Browse…"))
+        .label(loc.t("apps.browse"))
         .valign(gtk::Align::Center)
         .css_classes(["suggested-action"])
         .build();
 
-    drop_zone.append(&drop_icon);
     drop_zone.append(&drop_text);
     drop_zone.append(&pick_btn);
 
-    // Attach GTK4 DropTarget for drag-and-drop package installation
     let drop_target =
         gtk::DropTarget::new(gtk::gio::File::static_type(), gtk::gdk::DragAction::COPY);
     {
@@ -100,11 +91,12 @@ pub fn build_page(
     {
         let zone_drop = drop_zone.clone();
         let overlay_drop = toast_overlay.clone();
+        let loc_c = loc.clone();
         drop_target.connect_drop(move |_, value, _, _| {
             zone_drop.remove_css_class("pebble-drop-zone-hover");
             if let Ok(file) = value.get::<gtk::gio::File>() {
                 if let Some(path) = file.path() {
-                    install_dropped_or_picked_file(path, &overlay_drop, lang);
+                    install_dropped_or_picked_file(path, &overlay_drop, &loc_c);
                     return true;
                 }
             }
@@ -113,29 +105,132 @@ pub fn build_page(
     }
     drop_zone.add_controller(drop_target);
 
-    let win_clone = window.clone();
-    let overlay_pick = toast_overlay.clone();
-    pick_btn.connect_clicked(move |_| {
-        let dialog = gtk::FileDialog::builder()
-            .title(tr(
-                lang,
-                "Оберіть файл інсталятора",
-                "Select installer package",
-            ))
-            .build();
-        let overlay = overlay_pick.clone();
-        dialog.open(Some(&win_clone), gtk::gio::Cancellable::NONE, move |res| {
-            if let Ok(file) = res {
-                if let Some(path) = file.path() {
-                    install_dropped_or_picked_file(path, &overlay, lang);
+    {
+        let win_clone = window.clone();
+        let overlay_pick = toast_overlay.clone();
+        let loc_c = loc.clone();
+        pick_btn.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::builder()
+                .title(loc_c.pick("Оберіть файл інсталятора", "Select installer package"))
+                .build();
+            let overlay = overlay_pick.clone();
+            let l = loc_c.clone();
+            dialog.open(Some(&win_clone), gtk::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        install_dropped_or_picked_file(path, &overlay, &l);
+                    }
                 }
-            }
+            });
         });
-    });
-
+    }
     content.append(&drop_zone);
 
-    // 2. Catalog header + search + category chips
+    // 2. Curated App Packs ("Готові набори програм") with checkboxes
+    let packs_group = adw::PreferencesGroup::builder()
+        .title(loc.t("apps.packs_title"))
+        .description(loc.t("apps.packs_desc"))
+        .build();
+
+    let catalog = apps::starter_catalog();
+    for pack in apps::curated_app_packs() {
+        let expander = adw::ExpanderRow::builder()
+            .title(loc.pick(pack.title_uk, pack.title_en))
+            .subtitle(loc.pick(pack.description_uk, pack.description_en))
+            .build();
+
+        let checks: Rc<RefCell<Vec<(String, gtk::CheckButton)>>> =
+            Rc::new(RefCell::new(Vec::new()));
+
+        for app_id in pack.app_ids {
+            if let Some(app) = catalog.iter().find(|a| a.id == *app_id) {
+                let row = adw::ActionRow::builder()
+                    .title(app.name)
+                    .subtitle(app.summary)
+                    .build();
+                let cb = gtk::CheckButton::builder()
+                    .active(true)
+                    .valign(gtk::Align::Center)
+                    .build();
+                row.add_prefix(&cb);
+                expander.add_row(&row);
+                checks.borrow_mut().push(((*app_id).to_string(), cb));
+            }
+        }
+
+        let fonts_cb = if pack.includes_office_fonts {
+            let f_row = adw::ActionRow::builder()
+                .title(loc.pick(
+                    "Сумісні шрифти Office (Carlito / Liberation)",
+                    "Office-compatible fonts (Carlito / Liberation)",
+                ))
+                .build();
+            let cb = gtk::CheckButton::builder()
+                .active(true)
+                .valign(gtk::Align::Center)
+                .build();
+            f_row.add_prefix(&cb);
+            expander.add_row(&f_row);
+            Some(cb)
+        } else {
+            None
+        };
+
+        let install_pack_btn = gtk::Button::builder()
+            .label(loc.t("apps.install_selected"))
+            .valign(gtk::Align::Center)
+            .css_classes(["suggested-action"])
+            .build();
+
+        let checks_ref = checks.clone();
+        let fonts_ref = fonts_cb.clone();
+        let overlay_p = toast_overlay.clone();
+        let loc_p = loc.clone();
+        install_pack_btn.connect_clicked(move |btn| {
+            let selected: Vec<String> = checks_ref
+                .borrow()
+                .iter()
+                .filter(|(_, cb)| cb.is_active())
+                .map(|(id, _)| id.clone())
+                .collect();
+            let want_fonts = fonts_ref.as_ref().map(|cb| cb.is_active()).unwrap_or(false);
+
+            btn.set_sensitive(false);
+            btn.set_label(loc_p.pick("Встановлення…", "Installing…"));
+            show_toast(
+                &overlay_p,
+                loc_p.pick("Встановлення обраного набору…", "Installing selected pack…"),
+            );
+
+            let btn_c = btn.clone();
+            let ov_c = overlay_p.clone();
+            let l_c = loc_p.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let res = gtk::gio::spawn_blocking(move || {
+                    apps::install_app_pack(&selected, want_fonts)
+                })
+                .await;
+                btn_c.set_sensitive(true);
+                btn_c.set_label(l_c.t("apps.install_selected"));
+                match res {
+                    Ok(Ok(msg)) => show_toast(&ov_c, &msg),
+                    Ok(Err(err)) => show_toast(&ov_c, &format!("{err}")),
+                    Err(_) => {}
+                }
+            });
+        });
+
+        let footer_row = adw::ActionRow::builder()
+            .title(loc.pick("Встановити відмічені пункти", "Install checked items"))
+            .build();
+        footer_row.add_suffix(&install_pack_btn);
+        expander.add_row(&footer_row);
+
+        packs_group.add(&expander);
+    }
+    content.append(&packs_group);
+
+    // 3. Catalog header + search + category chips
     let catalog_header = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(12)
@@ -143,7 +238,7 @@ pub fn build_page(
 
     catalog_header.append(
         &gtk::Label::builder()
-            .label(tr(lang, "Базовий каталог програм", "Essential Apps Catalog"))
+            .label(loc.t("apps.catalog_title"))
             .xalign(0.0)
             .hexpand(true)
             .css_classes(["heading"])
@@ -152,11 +247,7 @@ pub fn build_page(
 
     let refresh_btn = gtk::Button::builder()
         .icon_name("view-refresh-symbolic")
-        .tooltip_text(tr(
-            lang,
-            "Перевірити встановлені програми та оновлення",
-            "Refresh installed apps and updates",
-        ))
+        .tooltip_text(loc.pick("Оновити список програм", "Refresh app list"))
         .css_classes(["flat"])
         .build();
 
@@ -164,7 +255,7 @@ pub fn build_page(
     content.append(&catalog_header);
 
     let search = gtk::SearchEntry::builder()
-        .placeholder_text(tr(lang, "Пошук програми...", "Search apps..."))
+        .placeholder_text(loc.pick("Пошук програми...", "Search apps..."))
         .hexpand(true)
         .build();
     content.append(&search);
@@ -205,6 +296,7 @@ pub fn build_page(
         let list_ref = list_box.clone();
         let overlay_ref = toast_overlay.clone();
         let chips_ref = chip_buttons.clone();
+        let loc_c = loc.clone();
 
         chip.connect_clicked(move |_| {
             *active_cat_ref.borrow_mut() = cat_name.clone();
@@ -223,7 +315,7 @@ pub fn build_page(
                 &active_cat_ref.borrow(),
                 &active_q_ref.borrow(),
                 &overlay_ref,
-                lang,
+                &loc_c,
             );
         });
 
@@ -236,11 +328,7 @@ pub fn build_page(
 
     list_box.append(
         &adw::ActionRow::builder()
-            .title(tr(
-                lang,
-                "Перевірка встановлених програм…",
-                "Scanning installed apps…",
-            ))
+            .title(loc.pick("Перевірка встановлених програм…", "Scanning installed apps…"))
             .subtitle("Flatpak · Snap · APT")
             .build(),
     );
@@ -254,7 +342,7 @@ pub fn build_page(
         toast_overlay,
         &refresh_btn,
         false,
-        lang,
+        loc,
     );
 
     {
@@ -263,6 +351,7 @@ pub fn build_page(
         let cat_ref = active_category.clone();
         let q_ref = active_query.clone();
         let overlay_ref = toast_overlay.clone();
+        let loc_c = loc.clone();
         refresh_btn.connect_clicked(move |btn| {
             trigger_scan(
                 &list_ref,
@@ -272,7 +361,7 @@ pub fn build_page(
                 &overlay_ref,
                 btn,
                 true,
-                lang,
+                &loc_c,
             );
         });
     }
@@ -283,6 +372,7 @@ pub fn build_page(
         let cat_ref = active_category.clone();
         let q_ref = active_query.clone();
         let overlay_ref = toast_overlay.clone();
+        let loc_c = loc.clone();
         search.connect_search_changed(move |entry| {
             *q_ref.borrow_mut() = entry.text().to_string();
             render_catalog(
@@ -291,7 +381,7 @@ pub fn build_page(
                 &cat_ref.borrow(),
                 &q_ref.borrow(),
                 &overlay_ref,
-                lang,
+                &loc_c,
             );
         });
     }
@@ -302,7 +392,7 @@ pub fn build_page(
 fn install_dropped_or_picked_file(
     path: PathBuf,
     toast_overlay: &adw::ToastOverlay,
-    lang: Language,
+    loc: &SharedLocale,
 ) {
     let name = path
         .file_name()
@@ -311,7 +401,7 @@ fn install_dropped_or_picked_file(
         .to_string();
     show_toast(
         toast_overlay,
-        &format!("{} {name}...", tr(lang, "Встановлення", "Installing")),
+        &format!("{} {name}...", loc.pick("Встановлення", "Installing")),
     );
     let overlay_done = toast_overlay.clone();
     gtk::glib::MainContext::default().spawn_local(async move {
@@ -319,7 +409,7 @@ fn install_dropped_or_picked_file(
         match out {
             Ok(Ok(msg)) => show_toast(&overlay_done, &msg),
             Ok(Err(err)) => show_toast(&overlay_done, &format!("{err}")),
-            Err(_) => show_toast(&overlay_done, tr(lang, "Встановлення перервано", "Cancelled")),
+            Err(_) => {}
         }
     });
 }
@@ -333,7 +423,7 @@ fn trigger_scan(
     toast_overlay: &adw::ToastOverlay,
     refresh_btn: &gtk::Button,
     notify_done: bool,
-    lang: Language,
+    loc: &SharedLocale,
 ) {
     refresh_btn.set_sensitive(false);
     let list_ref = list_box.clone();
@@ -342,6 +432,7 @@ fn trigger_scan(
     let q_ref = active_query.clone();
     let overlay_ref = toast_overlay.clone();
     let btn_ref = refresh_btn.clone();
+    let loc_c = loc.clone();
 
     gtk::glib::MainContext::default().spawn_local(async move {
         let scanned = gtk::gio::spawn_blocking(SystemAppInventory::scan).await;
@@ -354,12 +445,12 @@ fn trigger_scan(
                 &cat_ref.borrow(),
                 &q_ref.borrow(),
                 &overlay_ref,
-                lang,
+                &loc_c,
             );
             if notify_done {
                 show_toast(
                     &overlay_ref,
-                    tr(lang, "Список програм оновлено", "App list refreshed"),
+                    loc_c.pick("Список програм оновлено", "App list refreshed"),
                 );
             }
         }
@@ -372,7 +463,7 @@ fn render_catalog(
     category: &str,
     query: &str,
     toast_overlay: &adw::ToastOverlay,
-    lang: Language,
+    loc: &SharedLocale,
 ) {
     while let Some(child) = list_box.first_child() {
         list_box.remove(&child);
@@ -393,12 +484,7 @@ fn render_catalog(
     if apps_list.is_empty() {
         list_box.append(
             &adw::ActionRow::builder()
-                .title(tr(lang, "Програм не знайдено", "No apps found"))
-                .subtitle(tr(
-                    lang,
-                    "Спробуйте змінити фільтр або пошуковий запит",
-                    "Try another category or search query",
-                ))
+                .title(loc.pick("Програм не знайдено", "No apps found"))
                 .build(),
         );
         return;
@@ -411,13 +497,13 @@ fn render_catalog(
             AppStatus::UpToDate(src) => format!(
                 "{} · {} ({})",
                 app.summary,
-                tr(lang, "Встановлено", "Installed"),
+                loc.pick("Встановлено", "Installed"),
                 src.label()
             ),
             AppStatus::UpdateAvailable(src) => format!(
                 "{} · {} ({})",
                 app.summary,
-                tr(lang, "Доступне оновлення", "Update available"),
+                loc.pick("Доступне оновлення", "Update available"),
                 src.label()
             ),
         };
@@ -444,46 +530,37 @@ fn render_catalog(
 
         match status {
             AppStatus::NotInstalled => {
-                let btn = gtk::Button::builder()
-                    .label(tr(lang, "Встановити", "Install"))
-                    .build();
+                let btn = gtk::Button::builder().label(loc.t("apps.install")).build();
                 let app_clone = app.clone();
                 let overlay_c = toast_overlay.clone();
                 let row_c = row.clone();
+                let loc_c = loc.clone();
                 btn.connect_clicked(move |b| {
                     b.set_sensitive(false);
-                    b.set_label(tr(lang, "Встановлення…", "Installing…"));
-                    show_toast(
-                        &overlay_c,
-                        &format!(
-                            "{} {}...",
-                            tr(lang, "Встановлення", "Installing"),
-                            app_clone.name
-                        ),
-                    );
+                    b.set_label(loc_c.pick("Встановлення…", "Installing…"));
                     let app_bg = app_clone.clone();
                     let b_c = b.clone();
                     let r_c = row_c.clone();
                     let ov = overlay_c.clone();
+                    let l = loc_c.clone();
                     gtk::glib::MainContext::default().spawn_local(async move {
                         let res =
                             gtk::gio::spawn_blocking(move || apps::install_catalog_app(&app_bg))
                                 .await;
                         match res {
                             Ok(Ok(msg)) => {
-                                b_c.set_label(tr(lang, "Актуально", "Up to date"));
-                                b_c.set_sensitive(false);
+                                b_c.set_label(l.t("apps.up_to_date"));
                                 r_c.set_subtitle(&msg);
                                 show_toast(&ov, &msg);
                             }
                             Ok(Err(err)) => {
                                 b_c.set_sensitive(true);
-                                b_c.set_label(tr(lang, "Встановити", "Install"));
+                                b_c.set_label(l.t("apps.install"));
                                 show_toast(&ov, &format!("{err}"));
                             }
                             Err(_) => {
                                 b_c.set_sensitive(true);
-                                b_c.set_label(tr(lang, "Встановити", "Install"));
+                                b_c.set_label(l.t("apps.install"));
                             }
                         }
                     });
@@ -492,23 +569,21 @@ fn render_catalog(
             }
             AppStatus::UpdateAvailable(src) => {
                 let btn = gtk::Button::builder()
-                    .label(tr(lang, "Оновити", "Update"))
+                    .label(loc.t("apps.update"))
                     .css_classes(["suggested-action"])
                     .build();
                 let app_clone = app.clone();
                 let overlay_c = toast_overlay.clone();
                 let row_c = row.clone();
+                let loc_c = loc.clone();
                 btn.connect_clicked(move |b| {
                     b.set_sensitive(false);
-                    b.set_label(tr(lang, "Оновлення…", "Updating…"));
-                    show_toast(
-                        &overlay_c,
-                        &format!("{} {}...", tr(lang, "Оновлення", "Updating"), app_clone.name),
-                    );
+                    b.set_label(loc_c.pick("Оновлення…", "Updating…"));
                     let app_bg = app_clone.clone();
                     let b_c = b.clone();
                     let r_c = row_c.clone();
                     let ov = overlay_c.clone();
+                    let l = loc_c.clone();
                     gtk::glib::MainContext::default().spawn_local(async move {
                         let res = gtk::gio::spawn_blocking(move || {
                             apps::update_catalog_app(&app_bg, src)
@@ -516,20 +591,19 @@ fn render_catalog(
                         .await;
                         match res {
                             Ok(Ok(msg)) => {
-                                b_c.set_label(tr(lang, "Актуально", "Up to date"));
+                                b_c.set_label(l.t("apps.up_to_date"));
                                 b_c.remove_css_class("suggested-action");
-                                b_c.set_sensitive(false);
                                 r_c.set_subtitle(&msg);
                                 show_toast(&ov, &msg);
                             }
                             Ok(Err(err)) => {
                                 b_c.set_sensitive(true);
-                                b_c.set_label(tr(lang, "Оновити", "Update"));
+                                b_c.set_label(l.t("apps.update"));
                                 show_toast(&ov, &format!("{err}"));
                             }
                             Err(_) => {
                                 b_c.set_sensitive(true);
-                                b_c.set_label(tr(lang, "Оновити", "Update"));
+                                b_c.set_label(l.t("apps.update"));
                             }
                         }
                     });
@@ -538,7 +612,7 @@ fn render_catalog(
             }
             AppStatus::UpToDate(src) => {
                 let pill = gtk::Label::builder()
-                    .label(tr(lang, "Актуально", "Up to date"))
+                    .label(loc.t("apps.up_to_date"))
                     .css_classes(["pebble-pill-healthy"])
                     .build();
                 controls.append(&pill);
@@ -546,32 +620,22 @@ fn render_catalog(
                 if src != InstallSource::System {
                     let remove_btn = gtk::Button::builder()
                         .icon_name("user-trash-symbolic")
-                        .tooltip_text(format!(
-                            "{} {}",
-                            tr(lang, "Видалити", "Remove"),
-                            app.name
-                        ))
+                        .tooltip_text(format!("{} {}", loc.pick("Видалити", "Remove"), app.name))
                         .css_classes(["flat"])
                         .build();
                     let app_clone = app.clone();
                     let overlay_c = toast_overlay.clone();
                     let pill_c = pill.clone();
                     let row_c = row.clone();
+                    let loc_c = loc.clone();
                     remove_btn.connect_clicked(move |b| {
                         b.set_sensitive(false);
-                        show_toast(
-                            &overlay_c,
-                            &format!(
-                                "{} {}...",
-                                tr(lang, "Видалення", "Removing"),
-                                app_clone.name
-                            ),
-                        );
                         let app_bg = app_clone.clone();
                         let b_c = b.clone();
                         let p_c = pill_c.clone();
                         let r_c = row_c.clone();
                         let ov = overlay_c.clone();
+                        let l = loc_c.clone();
                         gtk::glib::MainContext::default().spawn_local(async move {
                             let res = gtk::gio::spawn_blocking(move || {
                                 apps::uninstall_catalog_app(&app_bg, src)
@@ -579,7 +643,7 @@ fn render_catalog(
                             .await;
                             match res {
                                 Ok(Ok(msg)) => {
-                                    p_c.set_label(tr(lang, "Видалено", "Removed"));
+                                    p_c.set_label(l.pick("Видалено", "Removed"));
                                     p_c.remove_css_class("pebble-pill-healthy");
                                     p_c.add_css_class("dim-label");
                                     b_c.set_visible(false);

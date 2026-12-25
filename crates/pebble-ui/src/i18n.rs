@@ -1,9 +1,8 @@
-use pebble_core::settings::Language;
+use pebble_core::i18n::Locale;
+use std::rc::Rc;
 
-/// Lightweight zero-dependency Ukrainian / English string selector.
-pub fn tr<'a>(lang: Language, uk: &'a str, en: &'a str) -> &'a str {
-    match lang {
-        Language::Uk => uk,
-        Language::En => en,
-    }
+pub type SharedLocale = Rc<Locale>;
+
+pub fn load_shared(code: &str) -> SharedLocale {
+    Rc::new(Locale::load(code))
 }

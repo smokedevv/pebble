@@ -302,6 +302,162 @@ pub fn install_office_fonts() -> Result<String> {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ErrorExplanation {
+    pub title: String,
+    pub explanation: String,
+    pub fix_id: Option<&'static str>,
+    pub fix_label: Option<&'static str>,
+}
+
+/// Translate cryptic Linux error text into plain human language with optional one-click fix.
+pub fn translate_linux_error(raw: &str) -> ErrorExplanation {
+    let low = raw.trim().to_lowercase();
+
+    if low.contains("could not get lock")
+        || low.contains("/var/lib/dpkg/lock")
+        || low.contains("apt/lists/lock")
+    {
+        return ErrorExplanation {
+            title: "Менеджер оновлень зараз зайнятий іншою програмою".into(),
+            explanation: "У фоні вже встановлюється оновлення (або попередній процес закрився аварійно і залишив файл блокування). Зачекайте 1–2 хвилини або натисніть кнопку нижче, щоб безпечно завершити налаштування пакетів.".into(),
+            fix_id: Some("packages"),
+            fix_label: Some("Відновити стан пакетів"),
+        };
+    }
+
+    if low.contains("dpkg was interrupted")
+        || low.contains("dpkg --configure -a")
+        || low.contains("unmet dependencies")
+        || low.contains("broken packages")
+        || low.contains("held broken")
+    {
+        return ErrorExplanation {
+            title: "Незавершене встановлення або конфлікт пакетів".into(),
+            explanation: "Одне з попередніх оновлень обірвалося посередині (наприклад, вимкнули ПК або зник інтернет). Це легко лікується автоматичним доналаштуванням пакетів.".into(),
+            fix_id: Some("packages"),
+            fix_label: Some("Виправити пакети"),
+        };
+    }
+
+    if low.contains("permission denied")
+        || low.contains("are you root")
+        || low.contains("operation not permitted")
+    {
+        return ErrorExplanation {
+            title: "Недостатньо прав доступу".into(),
+            explanation: "Програма намагалася змінити системний файл або запустити завантажений файл без дозволу. Для завантажених .AppImage просто перетягніть їх у розділ «Програми» в Pebble — ми самі виставимо потрібні права.".into(),
+            fix_id: None,
+            fix_label: None,
+        };
+    }
+
+    if low.contains("no space left on device") {
+        return ErrorExplanation {
+            title: "На диску закінчилося вільне місце".into(),
+            explanation: "Система не може записати тимчасові файли. Скористайтеся блоками «Безпечне прибирання диска» та «Що з'їло місце?» нижче, щоб звільнити гігабайти без ризику.".into(),
+            fix_id: None,
+            fix_label: None,
+        };
+    }
+
+    if low.contains("temporary failure in name resolution")
+        || low.contains("could not resolve")
+        || low.contains("network is unreachable")
+    {
+        return ErrorExplanation {
+            title: "Проблема з інтернетом або DNS".into(),
+            explanation: "Комп'ютер не може достукатися до сервера (зник Wi-Fi або зависла мережева служба). Спробуйте перезапустити мережевий модуль кнопкою нижче.".into(),
+            fix_id: Some("network"),
+            fix_label: Some("Перезапустити мережу"),
+        };
+    }
+
+    if low.contains("unable to locate package") || low.contains("404  not found") {
+        return ErrorExplanation {
+            title: "Пакет не знайдено або список програм застарів".into(),
+            explanation: "Система ще не оновила індекс доступних програм або в назві є друкарська помилка. Натисніть «Оновити систему» на Головній або встановіть програму через каталог Pebble.".into(),
+            fix_id: None,
+            fix_label: None,
+        };
+    }
+
+    if low.contains("pipewire")
+        || low.contains("pulseaudio")
+        || low.contains("alsa")
+        || low.contains("audio")
+    {
+        return ErrorExplanation {
+            title: "Збій аудіосервера".into(),
+            explanation: "Звукова служба зависла (часто після сну або підключення Bluetooth-навушників). Перезапуск аудіосервера зазвичай миттєво повертає звук.".into(),
+            fix_id: Some("audio"),
+            fix_label: Some("Перезапустити звук"),
+        };
+    }
+
+    ErrorExplanation {
+        title: "Невідома системна помилка".into(),
+        explanation: "Цього тексту ще немає в офлайн-довіднику Pebble. Порада: натисніть «Скопіювати звіт» нижче і надішліть його разом із текстом помилки другу або в чат підтримки Linux — це одразу дасть їм усю потрібну технічну інформацію.".into(),
+        fix_id: None,
+        fix_label: None,
+    }
+}
+
+/// Generate a clean, anonymized system passport safe to share in chats/forums.
+pub fn generate_support_report() -> String {
+    let overview = crate::sys::collect_system_overview();
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
+        .unwrap_or_else(|_| "unknown".into())
+        .trim()
+        .to_string();
+    let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into());
+    let gpu = run_command("lspci", &[])
+        .unwrap_or_default()
+        .lines()
+        .find(|l| {
+            let low = l.to_ascii_lowercase();
+            low.contains("vga") || low.contains("3d controller")
+        })
+        .map(|l| l.split(": ").nth(1).unwrap_or(l).trim().to_string())
+        .unwrap_or_else(|| "Unknown GPU".into());
+
+    let ram = if overview.total_ram_bytes > 0 {
+        format_bytes(overview.total_ram_bytes)
+    } else {
+        "Unknown".into()
+    };
+    let disk = if overview.disk_total_bytes > 0 {
+        format!(
+            "{} вільно з {}",
+            format_bytes(overview.disk_free_bytes),
+            format_bytes(overview.disk_total_bytes)
+        )
+    } else {
+        "Unknown".into()
+    };
+    let audio = if std::env::var("XDG_RUNTIME_DIR")
+        .map(|d| Path::new(&d).join("pipewire-0").exists())
+        .unwrap_or(false)
+    {
+        "PipeWire"
+    } else {
+        "PulseAudio / ALSA"
+    };
+
+    format!(
+        "=== Pebble System Report (v{}) ===\nOS: {}\nKernel: {}\nDesktop: {} ({})\nGPU: {}\nRAM: {}\nDisk (/): {}\nAudio: {}",
+        crate::updater::CURRENT_VERSION,
+        overview.distro_name,
+        kernel,
+        overview.desktop_env,
+        session,
+        gpu,
+        ram,
+        disk,
+        audio
+    )
+}
+
 /// Apply a safe, predefined repair for a known check ID.
 pub fn fix_issue(check_id: &str) -> Result<String> {
     match check_id {
@@ -420,5 +576,14 @@ mod tests {
 
         let nouveau = evaluate_gpu_driver(lspci, "nouveau 2800000 1 - Live 0x0\n");
         assert_eq!(nouveau.status, HealthStatus::Warning);
+    }
+
+    #[test]
+    fn translates_common_linux_errors() {
+        let lock = translate_linux_error("E: Could not get lock /var/lib/dpkg/lock-frontend");
+        assert_eq!(lock.fix_id, Some("packages"));
+
+        let dns = translate_linux_error("Temporary failure in name resolution");
+        assert_eq!(dns.fix_id, Some("network"));
     }
 }

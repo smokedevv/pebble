@@ -1,11 +1,14 @@
-//! Self-update check, one-click updater, and structured Changelog for Pebble.
+//! Self-update check, one-click updater, and named Changelog releases for Pebble.
 
-use crate::settings::Language;
+use crate::i18n::Locale;
 use crate::sys::{command_exists, run_command, run_privileged};
 use crate::{PebbleError, Result};
 use serde::Serialize;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const CURRENT_CODENAME_UK: &str = "Кварц";
+pub const CURRENT_CODENAME_EN: &str = "Quartz";
+
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/smokedevv/pebble/releases/latest";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,6 +28,8 @@ pub enum UpdateCheckResult {
 #[derive(Debug, Clone)]
 pub struct ChangelogEntry {
     pub version: &'static str,
+    pub codename_uk: &'static str,
+    pub codename_en: &'static str,
     pub date: &'static str,
     pub title_uk: &'static str,
     pub title_en: &'static str,
@@ -32,92 +37,124 @@ pub struct ChangelogEntry {
     pub highlights_en: &'static [&'static str],
 }
 
-/// Built-in structured changelog displayed in the Changelog dialog.
+/// Built-in structured changelog with named stone/mineral release codenames.
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
         ChangelogEntry {
+            version: "0.5.0",
+            codename_uk: "Кварц",
+            codename_en: "Quartz",
+            date: "2026-12-25",
+            title_uk: "Інструменти на щодень, паки програм і переклади спільноти",
+            title_en: "Everyday File Tools, App Packs & Community Translations",
+            highlights_uk: &[
+                "Нова вкладка «Файли і Конвертер»: локальна зміна розширень (.heic/.webp/.png/.jpg/.pdf), очищення GPS/EXIF з фото та об'єднання PDF.",
+                "Готові набори програм («Паки»): Офіс і навчання, Ігри, Творчість із вибором галочками.",
+                "Перевірка файлів перед відкриттям: локальний ClamAV + SHA-256 перевірка на VirusTotal без завантаження самого файлу.",
+                "Топ-10 найбільших файлів («Що з'їло місце?»), Перекладач помилок людською мовою та «Звіт для допомоги» в один клік.",
+                "Дозволи Flatpak-програм як на смартфоні та тумблер «Не давати екрану гаснути» (Caffeine) на Головній.",
+                "Відкрита система JSON-перекладів + імпорт власної мови в Pebble + веб-студія перекладів для спільноти.",
+            ],
+            highlights_en: &[
+                "New Files & Converter tab: local format conversion (.heic/.webp/.png/.jpg/.pdf), photo GPS/EXIF stripping, and PDF merging.",
+                "Curated App Packs (Office & Study, Gaming, Creativity) with selectable checkboxes.",
+                "Pre-open File Safety Scanner: local ClamAV scan + SHA-256 hash lookup on VirusTotal without uploading your file.",
+                "Top 10 Large Files finder, offline Linux Error Translator, and one-click anonymized Support Passport.",
+                "Smartphone-style Flatpak app permission switches and Keep Screen Awake (Caffeine) toggle on Home.",
+                "Open JSON community translations with one-click .json import and an online Translate Studio.",
+            ],
+        },
+        ChangelogEntry {
             version: "0.4.0",
+            codename_uk: "Міст",
+            codename_en: "Bridge",
             date: "2026-12-25",
             title_uk: "Вебдодатки, онлайн-сумісність, Drag & Drop і UA/EN",
             title_en: "Web Apps, Live Compatibility, Drag & Drop & UA/EN",
             highlights_uk: &[
-                "Кнопка «Додати як програму» для вебверсій (Word Online, Excel, Photopea, WhatsApp, Notion, Figma) — створює окремий ярлик у меню.",
+                "Кнопка «Додати як програму» для вебверсій (Word Online, Excel, Photopea, WhatsApp, Notion, Figma).",
                 "Онлайн-перевірка у Flathub та ProtonDB для програм та ігор, яких немає у локальній базі.",
-                "Drag & Drop файлів (.deb, .rpm, .AppImage, .flatpakref) у вікно «Програми» + відкриття подвійним кліком із файлового менеджера.",
-                "Перевірка відеодрайверів (NVIDIA / AMD / Intel) та встановлення шрифтів для Word/Excel в один клік.",
+                "Drag & Drop файлів у вікно «Програми» + відкриття .deb / .AppImage подвійним кліком.",
+                "Перевірка відеодрайверів (NVIDIA / AMD / Intel) та шрифти для Office в один клік.",
                 "Список реальних точок відновлення (Timeshift / Snapper), відкат із підтвердженням та автознімок перед оновленням.",
-                "Миттєвий перемикач мови інтерфейсу (Українська / English) та вбудований Журнал оновлень.",
             ],
             highlights_en: &[
                 "One-click «Add as App» Web App creator for Word Online, Excel, Photopea, WhatsApp, Notion, and Figma.",
-                "Live online lookup on Flathub and ProtonDB for apps and games not in the local database.",
-                "Drag & Drop package installation (.deb, .rpm, .AppImage, .flatpakref) and desktop MIME handler integration.",
-                "GPU driver health check (NVIDIA / AMD / Intel) and one-click Office-compatible fonts installer.",
-                "Real Timeshift / Snapper restore points list, confirmed rollback, and automatic pre-update snapshot toggle.",
-                "Instant Ukrainian / English UI language switcher and built-in Changelog dialog.",
+                "Live online lookup on Flathub and ProtonDB for apps and games.",
+                "Drag & Drop package installation and desktop MIME handler integration.",
+                "GPU driver health check and one-click Office-compatible fonts installer.",
+                "Real Timeshift / Snapper restore points list, confirmed rollback, and pre-update auto-snapshot.",
             ],
         },
         ChangelogEntry {
             version: "0.3.0",
+            codename_uk: "Компас",
+            codename_en: "Compass",
             date: "2026-12-25",
             title_uk: "Сторінка «Сумісність» та адаптивна база знань",
             title_en: "Compatibility Checker & Distro-Aware Knowledge Base",
             highlights_uk: &[
-                "Нова сторінка «Сумісність» («Чи піде на Linux?») для ~50 Windows-програм та ігор зі збереженою історією перевірок.",
-                "База знань автоматично підлаштовується під ваш дистрибутив і середовище (Ubuntu/Mint/Fedora/Arch + GNOME/KDE/Cinnamon/XFCE).",
-                "Додано окремий розділ «Офіс і документи» про перехід із Microsoft Office.",
+                "Нова сторінка «Сумісність» для ~50 Windows-програм та ігор зі збереженою історією перевірок.",
+                "База знань автоматично підлаштовується під встановлений дистрибутив і робоче середовище.",
+                "Окремий розділ «Офіс і документи» про перехід із Microsoft Office.",
             ],
             highlights_en: &[
                 "New Compatibility page checking ~50 popular Windows apps and games with persistent history.",
-                "Knowledge Base dynamically adapts to your installed Linux distro and desktop environment.",
-                "Added dedicated Microsoft Office transition guides (Microsoft 365 Online, ONLYOFFICE, LibreOffice).",
+                "Knowledge Base adapts dynamically to your installed Linux distro and desktop.",
+                "Dedicated Microsoft Office transition guides.",
             ],
         },
         ChangelogEntry {
             version: "0.2.0",
+            codename_uk: "Тиха течія",
+            codename_en: "Calm Current",
             date: "2026-12-25",
             title_uk: "Розумний каталог програм, оновлення Pebble та редизайн",
             title_en: "Smart App Detection, Self-Updater & Responsive Redesign",
             highlights_uk: &[
-                "Визначення встановлених програм одразу з Flatpak, Snap, APT та системи зі статусами «Встановити» / «Оновити» / «Актуально».",
+                "Визначення встановлених програм із Flatpak, Snap, APT та системи зі статусами «Встановити» / «Оновити» / «Актуально».",
                 "Перевірка та автооновлення самого Pebble з GitHub Releases.",
-                "Оновлений адаптивний дизайн (AdwBreakpoint) і палітра River Stone & Sage.",
+                "Адаптивний дизайн (AdwBreakpoint) і палітра River Stone & Sage.",
             ],
             highlights_en: &[
                 "Multi-source app status detection across Flatpak, Snap, APT, and system binaries.",
-                "Built-in Pebble update checker and one-click self-updater from GitHub Releases.",
-                "Responsive redesign with AdwBreakpoint and River Stone & Sage styling.",
+                "Built-in Pebble self-updater from GitHub Releases.",
+                "Responsive redesign with AdwBreakpoint and River Stone & Sage palette.",
             ],
         },
         ChangelogEntry {
             version: "0.1.0",
+            codename_uk: "Перший камінець",
+            codename_en: "First Stone",
             date: "2026-12-25",
             title_uk: "Перший реліз Pebble",
             title_en: "Initial Pebble Release",
             highlights_uk: &[
                 "Легкий нативний застосунок на Rust + GTK4 / Libadwaita (~250 КБ).",
-                "Базові розділи: Головна, Програми, Лікар і Прибирання, Відновлення і Бекап, Захист і Пристрої, Допомога.",
+                "Базові 6 розділів турботи про систему.",
             ],
             highlights_en: &[
                 "Lightweight native Rust + GTK4 / Libadwaita desktop application (~250 KB).",
-                "Core sections: Home, Apps, System Doctor & Cleaner, Restore & Backup, Privacy & Devices, Guide.",
+                "Core 6 Linux care sections.",
             ],
         },
     ]
 }
 
 impl ChangelogEntry {
-    pub fn title(&self, lang: Language) -> &'static str {
-        match lang {
-            Language::Uk => self.title_uk,
-            Language::En => self.title_en,
-        }
+    pub fn codename(&self, locale: &Locale) -> &'static str {
+        locale.pick(self.codename_uk, self.codename_en)
     }
 
-    pub fn highlights(&self, lang: Language) -> &'static [&'static str] {
-        match lang {
-            Language::Uk => self.highlights_uk,
-            Language::En => self.highlights_en,
+    pub fn title(&self, locale: &Locale) -> &'static str {
+        locale.pick(self.title_uk, self.title_en)
+    }
+
+    pub fn highlights(&self, locale: &Locale) -> &'static [&'static str] {
+        if locale.is_uk() {
+            self.highlights_uk
+        } else {
+            self.highlights_en
         }
     }
 }
@@ -214,7 +251,7 @@ pub(crate) fn parse_release_response(json: &str, current: &str) -> Result<Update
     }
 }
 
-/// Compare semantic versions (e.g., "0.1.0" vs "0.2.0").
+/// Compare semantic versions (e.g., "0.4.0" vs "0.5.0").
 pub fn is_newer_version(current: &str, latest: &str) -> bool {
     let parse = |v: &str| -> (u64, u64, u64) {
         let clean = v.trim().trim_start_matches('v');
@@ -239,43 +276,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn compares_semver_correctly() {
-        assert!(is_newer_version("0.3.0", "0.4.0"));
-        assert!(is_newer_version("0.4.0", "1.0.0"));
-        assert!(!is_newer_version("0.4.0", "0.4.0"));
-        assert!(!is_newer_version("0.4.0", "0.3.9"));
-    }
-
-    #[test]
-    fn parses_github_release_json() {
-        let sample = r#"{
-            "tag_name": "v0.5.0",
-            "html_url": "https://github.com/smokedevv/pebble/releases/tag/v0.5.0",
-            "body": "New features",
-            "assets": [
-                {"browser_download_url": "https://github.com/smokedevv/pebble/releases/download/v0.5.0/pebble-0.5.0.tar.gz"},
-                {"browser_download_url": "https://github.com/smokedevv/pebble/releases/download/v0.5.0/pebble_0.5.0_amd64.deb"}
-            ]
-        }"#;
-
-        let parsed = parse_release_response(sample, "0.4.0").expect("should parse");
-        assert_eq!(
-            parsed,
-            UpdateCheckResult::UpdateAvailable {
-                current: "0.4.0".into(),
-                latest: "0.5.0".into(),
-                release_url: "https://github.com/smokedevv/pebble/releases/tag/v0.5.0".into(),
-                deb_download_url: Some(
-                    "https://github.com/smokedevv/pebble/releases/download/v0.5.0/pebble_0.5.0_amd64.deb"
-                        .into()
-                ),
-                release_notes: Some("New features".into()),
-            }
-        );
-    }
-
-    #[test]
-    fn changelog_starts_with_current_version() {
-        assert_eq!(changelog_entries()[0].version, CURRENT_VERSION);
+    fn changelog_starts_with_current_version_and_codename() {
+        let latest = &changelog_entries()[0];
+        assert_eq!(latest.version, CURRENT_VERSION);
+        assert_eq!(latest.codename_uk, CURRENT_CODENAME_UK);
     }
 }

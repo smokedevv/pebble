@@ -1,10 +1,18 @@
 //! Safe disk cleaner — trash, thumbnails, and package cache analysis & cleanup.
 
-use crate::sys::{command_exists, home_dir, run_privileged};
+use crate::sys::{command_exists, home_dir, run_command, run_privileged};
 use crate::{PebbleError, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LargeFile {
+    pub path: PathBuf,
+    pub name: String,
+    pub size_bytes: u64,
+    pub size_human: String,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CleanableCategory {
@@ -87,6 +95,100 @@ pub fn clean_category(id: &str) -> Result<u64> {
             "Невідома категорія очищення: {other}"
         ))),
     }
+}
+
+/// Find the largest non-hidden files in user Downloads, Videos, Documents, Desktop.
+pub fn find_largest_files(limit: usize) -> Vec<LargeFile> {
+    let Some(home) = home_dir() else {
+        return Vec::new();
+    };
+    let roots = [
+        home.join("Downloads"),
+        home.join("Завантаження"),
+        home.join("Videos"),
+        home.join("Відео"),
+        home.join("Documents"),
+        home.join("Документи"),
+        home.join("Desktop"),
+        home.join("Робочий стіл"),
+    ];
+
+    let mut files = Vec::new();
+    for root in roots {
+        if root.is_dir() {
+            collect_large_files(&root, 0, &mut files);
+        }
+    }
+
+    files.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    files.truncate(limit);
+    files
+}
+
+fn collect_large_files(dir: &Path, depth: u8, out: &mut Vec<LargeFile>) {
+    if depth > 4 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.is_file() {
+            let size = meta.len();
+            if size >= 5 * 1024 * 1024 {
+                out.push(LargeFile {
+                    path,
+                    name,
+                    size_bytes: size,
+                    size_human: format_bytes(size),
+                });
+            }
+        } else if meta.is_dir() {
+            collect_large_files(&path, depth + 1, out);
+        }
+    }
+}
+
+/// Safely move a file to the system Trash (recoverable!).
+pub fn move_file_to_trash(path: &Path) -> Result<String> {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("файл")
+        .to_string();
+    let path_s = path.to_string_lossy();
+
+    if command_exists("gio") {
+        run_command("gio", &["trash", &path_s])?;
+        return Ok(format!("«{name}» переміщено в смітник"));
+    }
+
+    let trash = trash_dir().ok_or_else(|| PebbleError::InvalidInput("Не знайдено смітник".into()))?;
+    fs::create_dir_all(&trash)?;
+    let dest = trash.join(&name);
+    fs::rename(path, dest)?;
+    Ok(format!("«{name}» переміщено в смітник"))
+}
+
+/// Open the containing folder of a file in the default Linux file manager.
+pub fn reveal_in_file_manager(path: &Path) -> Result<()> {
+    let parent = path.parent().unwrap_or(path);
+    let parent_s = parent.to_string_lossy();
+    let _ = std::process::Command::new("xdg-open")
+        .arg(parent_s.as_ref())
+        .spawn()?;
+    Ok(())
 }
 
 /// Format bytes into human-readable Ukrainian units.

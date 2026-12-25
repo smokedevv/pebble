@@ -304,6 +304,28 @@ pub fn starter_catalog() -> Vec<CatalogApp> {
             binaries: &["gimp"],
         },
         CatalogApp {
+            id: "kdenlive",
+            name: "Kdenlive",
+            category: "Медіа",
+            summary: "Зручний безкоштовний відеоредактор",
+            icon_name: "video-x-generic-symbolic",
+            flatpak_id: "org.kde.kdenlive",
+            snap_names: &["kdenlive"],
+            apt_packages: &["kdenlive"],
+            binaries: &["kdenlive"],
+        },
+        CatalogApp {
+            id: "inkscape",
+            name: "Inkscape",
+            category: "Робота",
+            summary: "Векторний графічний редактор (аналог Illustrator)",
+            icon_name: "applications-graphics-symbolic",
+            flatpak_id: "org.inkscape.Inkscape",
+            snap_names: &["inkscape"],
+            apt_packages: &["inkscape"],
+            binaries: &["inkscape"],
+        },
+        CatalogApp {
             id: "steam",
             name: "Steam",
             category: "Ігри",
@@ -494,6 +516,83 @@ fn extract_archive_app(source: &Path) -> Result<String> {
     }
 
     Ok(format!("Архів розпаковано в {}", dest.display()))
+}
+
+/// Curated multi-app starter bundle ("App Pack").
+#[derive(Debug, Clone)]
+pub struct AppPack {
+    pub id: &'static str,
+    pub title_uk: &'static str,
+    pub title_en: &'static str,
+    pub description_uk: &'static str,
+    pub description_en: &'static str,
+    pub app_ids: &'static [&'static str],
+    pub includes_office_fonts: bool,
+}
+
+/// Built-in starter bundles for one-click onboarding.
+pub fn curated_app_packs() -> &'static [AppPack] {
+    &[
+        AppPack {
+            id: "office",
+            title_uk: "Офіс і навчання",
+            title_en: "Office & Study",
+            description_uk: "ONLYOFFICE, Firefox, Telegram + сумісні шрифти для Word/Excel",
+            description_en: "ONLYOFFICE, Firefox, Telegram + Office-compatible fonts",
+            app_ids: &["onlyoffice", "firefox", "telegram"],
+            includes_office_fonts: true,
+        },
+        AppPack {
+            id: "gaming",
+            title_uk: "Ігри",
+            title_en: "Gaming",
+            description_uk: "Steam (із Proton), Discord та OBS Studio для запису кліпів",
+            description_en: "Steam (with Proton), Discord, and OBS Studio",
+            app_ids: &["steam", "discord", "obs"],
+            includes_office_fonts: false,
+        },
+        AppPack {
+            id: "creative",
+            title_uk: "Творчість",
+            title_en: "Creativity",
+            description_uk: "GIMP для фото, Kdenlive для монтажу відео та Inkscape для вектору",
+            description_en: "GIMP photo editor, Kdenlive video editor, and Inkscape vector design",
+            app_ids: &["gimp", "kdenlive", "inkscape"],
+            includes_office_fonts: false,
+        },
+    ]
+}
+
+/// Install a user-selected subset of apps (and optionally Office fonts) from a pack.
+pub fn install_app_pack(selected_app_ids: &[String], install_fonts: bool) -> Result<String> {
+    let catalog = starter_catalog();
+    let inv = SystemAppInventory::scan();
+    let mut installed = Vec::new();
+    let mut skipped = 0usize;
+
+    for id in selected_app_ids {
+        if let Some(app) = catalog.iter().find(|a| a.id == id.as_str()) {
+            if inv.status_of(app) == AppStatus::NotInstalled {
+                install_catalog_app(app)?;
+                installed.push(app.name);
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+
+    if install_fonts && !crate::doctor::check_office_fonts_installed() {
+        let _ = crate::doctor::install_office_fonts();
+        installed.push("Шрифти Office");
+    }
+
+    if installed.is_empty() && skipped > 0 {
+        Ok("Усі обрані програми з набору вже встановлені".into())
+    } else if installed.is_empty() {
+        Ok("Нічого не обрано для встановлення".into())
+    } else {
+        Ok(format!("Встановлено: {}", installed.join(", ")))
+    }
 }
 
 /// Update system packages (APT/DNF), Snap, and Flatpak applications in one step.

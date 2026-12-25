@@ -15,6 +15,9 @@ fn main() -> gtk::glib::ExitCode {
         .build();
 
     app.connect_startup(|_| load_css());
+    app.connect_shutdown(|_| {
+        let _ = pebble_core::caffeine::set_active(false);
+    });
     app.connect_activate(|app| window::build_ui(app, None));
     app.connect_open(|app, files, _hint| {
         let initial_file = files.first().and_then(|f| f.path());

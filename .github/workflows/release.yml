@@ -79,6 +79,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_NAME}" == "v0.5.0" ]]; then
+            RELEASE_TITLE="Pebble v0.5.0 — «Кварц» (Quartz)"
+          fi
           gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/*.tar.gz \
-            --title "Pebble ${GITHUB_REF_NAME}" \
-            --notes "Готовий пакет \`.deb\` (Ubuntu 24.04+ / Debian / Linux Mint) та портативний бінарник \`pebble\` для Linux x86_64."
+            --title "${RELEASE_TITLE}" \
+            --notes "Готовий пакет \`.deb\` (Ubuntu 24.04+ / Debian / Linux Mint) та портативний бінарник \`pebble\` для Linux x86_64. Детальний список змін — у CHANGELOG.md."

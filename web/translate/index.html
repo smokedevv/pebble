@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pebble Translate Studio — Переклад інтерфейсу</title>
+  <style>
+    :root {
+      --bg: #161817;
+      --surface: #1f2321;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #eef1ef;
+      --muted: #9aa5a0;
+      --sage: #2e9e7b;
+      --sage-hover: #36b38c;
+      --sage-soft: rgba(46, 158, 123, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+      justify-content: space-between; margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.6rem; font-weight: 700; }
+    p.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px; margin-bottom: 20px;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"] {
+      width: 100%; padding: 9px 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: #141716; color: var(--text);
+      font-size: 0.95rem;
+    }
+    input[type="text"]:focus { outline: 2px solid var(--sage); border-color: transparent; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    button, a.btn {
+      appearance: none; border: 1px solid var(--border); background: #262b29;
+      color: var(--text); padding: 9px 16px; border-radius: 9px; font-size: 0.92rem;
+      font-weight: 600; cursor: pointer; text-decoration: none;
+    }
+    button.primary { background: var(--sage); border-color: transparent; color: #fff; }
+    button.primary:hover { background: var(--sage-hover); }
+    .progress {
+      margin-left: auto; font-size: 0.88rem; padding: 4px 12px;
+      border-radius: 999px; background: var(--sage-soft); color: #5bd4ad; font-weight: 600;
+    }
+    .row {
+      display: grid; grid-template-columns: 1fr 1.2fr; gap: 14px;
+      padding: 12px 0; border-bottom: 1px solid var(--border); align-items: center;
+    }
+    .row:last-child { border-bottom: none; }
+    .key { font-family: ui-monospace, monospace; font-size: 0.78rem; color: var(--muted); }
+    .src { font-size: 0.92rem; margin-top: 2px; }
+    @media (max-width: 680px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Pebble Translate Studio</h1>
+        <p class="sub">Створіть переклад Pebble своєю мовою, завантажте .json і додайте його в застосунок в один клік.</p>
+      </div>
+      <a class="btn" href="https://github.com/smokedevv/pebble" target="_blank" rel="noopener">GitHub Repo</a>
+    </header>
+
+    <section class="card">
+      <div class="grid">
+        <div>
+          <label for="lang-code">Код мови (ISO, напр. pl, de, es, fr)</label>
+          <input id="lang-code" type="text" placeholder="pl" value="pl" />
+        </div>
+        <div>
+          <label for="lang-name">Назва мови</label>
+          <input id="lang-name" type="text" placeholder="Polski" value="Polski" />
+        </div>
+        <div>
+          <label for="lang-author">Ваше ім'я / нікнейм (необов'язково)</label>
+          <input id="lang-author" type="text" placeholder="Community contributor" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="download-btn">Завантажити .json для Pebble</button>
+        <button id="copy-btn">Скопіювати JSON</button>
+        <a class="btn" id="github-pr-btn" href="https://github.com/smokedevv/pebble/issues/new?title=New+translation" target="_blank" rel="noopener">Надіслати переклад на GitHub</a>
+        <span class="progress" id="progress-badge">0 / 0</span>
+      </div>
+    </section>
+
+    <section class="card" id="rows-container">
+      Завантаження базових рядків…
+    </section>
+  </div>
+
+  <script>
+    const RAW_EN = "https://raw.githubusercontent.com/smokedevv/pebble/main/locales/en.json";
+    const RAW_UK = "https://raw.githubusercontent.com/smokedevv/pebble/main/locales/uk.json";
+    const FALLBACK = {
+      "nav.home": "Home", "nav.apps": "Apps", "nav.compat": "Compatibility",
+      "nav.tools": "Files & Converter", "nav.doctor": "Doctor & Cleaner",
+      "nav.snapshots": "Restore & Backup", "nav.privacy": "Privacy & Devices", "nav.guide": "Guide"
+    };
+
+    let enStrings = {};
+    let ukStrings = {};
+    const draft = {};
+
+    async function loadLocales() {
+      try {
+        const [enRes, ukRes] = await Promise.all([fetch(RAW_EN), fetch(RAW_UK)]);
+        enStrings = enRes.ok ? await enRes.json() : FALLBACK;
+        ukStrings = ukRes.ok ? await ukRes.json() : {};
+      } catch {
+        enStrings = FALLBACK;
+      }
+      renderRows();
+    }
+
+    function editableKeys() {
+      return Object.keys(enStrings).filter(k => !k.startsWith("meta."));
+    }
+
+    function updateProgress() {
+      const keys = editableKeys();
+      const done = keys.filter(k => (draft[k] || "").trim().length > 0).length;
+      document.getElementById("progress-badge").textContent = `${done} / ${keys.length}`;
+    }
+
+    function renderRows() {
+      const container = document.getElementById("rows-container");
+      container.innerHTML = "";
+      for (const key of editableKeys()) {
+        const row = document.createElement("div");
+        row.className = "row";
+
+        const left = document.createElement("div");
+        left.innerHTML = `<div class="key">${key}</div><div class="src"><b>EN:</b> ${enStrings[key]}</div>` +
+          (ukStrings[key] ? `<div class="src" style="color:var(--muted)"><b>UA:</b> ${ukStrings[key]}</div>` : "");
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.placeholder = enStrings[key];
+        input.value = draft[key] || "";
+        input.addEventListener("input", () => {
+          draft[key] = input.value;
+          updateProgress();
+        });
+
+        row.appendChild(left);
+        row.appendChild(input);
+        container.appendChild(row);
+      }
+      updateProgress();
+    }
+
+    function buildPayload() {
+      const code = (document.getElementById("lang-code").value || "custom").trim().toLowerCase();
+      const name = (document.getElementById("lang-name").value || code).trim();
+      const author = (document.getElementById("lang-author").value || "Community").trim();
+      const out = { "meta.code": code, "meta.name": name, "meta.author": author };
+      for (const key of editableKeys()) {
+        out[key] = (draft[key] || "").trim() || enStrings[key];
+      }
+      return { code, json: JSON.stringify(out, null, 2) };
+    }
+
+    document.getElementById("download-btn").addEventListener("click", () => {
+      const { code, json } = buildPayload();
+      const blob = new Blob([json], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${code}.json`;
+      a.click();
+    });
+
+    document.getElementById("copy-btn").addEventListener("click", async () => {
+      const { json } = buildPayload();
+      await navigator.clipboard.writeText(json);
+      document.getElementById("copy-btn").textContent = "Скопійовано ✓";
+      setTimeout(() => (document.getElementById("copy-btn").textContent = "Скопіювати JSON"), 1800);
+    });
+
+    loadLocales();
+  </script>
+</body>
+</html>

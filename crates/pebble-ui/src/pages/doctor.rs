@@ -1,21 +1,19 @@
-use crate::i18n::tr;
+use crate::i18n::SharedLocale;
 use crate::pages::{page_container, show_toast};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use pebble_core::settings::Language;
 use pebble_core::{cleaner, doctor};
 
-pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Widget {
+pub fn build_page(toast_overlay: &adw::ToastOverlay, loc: &SharedLocale) -> gtk::Widget {
     let (scroll, content) = page_container();
 
-    // 1. Health checkup section (includes GPU driver check)
+    // 1. Health checkup section (Network, Audio, GPU, Disk, Packages + Office Fonts)
     let health_group = adw::PreferencesGroup::builder()
-        .title(tr(lang, "Лікар системи", "System Doctor"))
-        .description(tr(
-            lang,
+        .title(loc.t("doctor.title"))
+        .description(loc.pick(
             "Зрозуміла діагностика мережі, звуку, відеодрайвера та пакетів без терміналу",
-            "Plain-language network, audio, GPU driver, and package diagnostics without terminal",
+            "Plain-language network, audio, GPU driver, and package diagnostics",
         ))
         .build();
 
@@ -26,11 +24,9 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
             .build();
 
         let (pill_text, pill_class) = match check.status {
-            doctor::HealthStatus::Healthy => (tr(lang, "Добре", "Good"), "pebble-pill-healthy"),
-            doctor::HealthStatus::Warning => {
-                (tr(lang, "Увага", "Warning"), "pebble-pill-warning")
-            }
-            doctor::HealthStatus::Issue => (tr(lang, "Проблема", "Issue"), "pebble-pill-issue"),
+            doctor::HealthStatus::Healthy => (loc.t("common.good"), "pebble-pill-healthy"),
+            doctor::HealthStatus::Warning => (loc.t("common.warning"), "pebble-pill-warning"),
+            doctor::HealthStatus::Issue => (loc.t("common.issue"), "pebble-pill-issue"),
         };
 
         row.add_suffix(
@@ -43,7 +39,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
 
         if check.can_autofix {
             let fix_btn = gtk::Button::builder()
-                .label(tr(lang, "Виправити", "Fix"))
+                .label(loc.t("common.fix"))
                 .valign(gtk::Align::Center)
                 .css_classes(["suggested-action"])
                 .build();
@@ -60,7 +56,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
                     match res {
                         Ok(Ok(msg)) => show_toast(&overlay, &msg),
                         Ok(Err(err)) => show_toast(&overlay, &format!("{err}")),
-                        Err(_) => show_toast(&overlay, tr(lang, "Операцію перервано", "Cancelled")),
+                        Err(_) => {}
                     }
                 });
             });
@@ -70,25 +66,22 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
         health_group.add(&row);
     }
 
-    // One-click Office-compatible fonts row
+    // One-click Office fonts row
     let fonts_installed = doctor::check_office_fonts_installed();
     let fonts_row = adw::ActionRow::builder()
-        .title(tr(
-            lang,
+        .title(loc.pick(
             "Шрифти для документів Office (Word / Excel)",
             "Office-Compatible Fonts (Word / Excel)",
         ))
         .subtitle(if fonts_installed {
-            tr(
-                lang,
-                "Сумісні шрифти Carlito та Liberation встановлені — верстка .docx не з'їжджатиме",
+            loc.pick(
+                "Сумісні шрифти Carlito та Liberation встановлені",
                 "Carlito & Liberation metric-compatible fonts are installed",
             )
         } else {
-            tr(
-                lang,
-                "Встановіть сумісні шрифти, щоб документи Word відкривалися 1-в-1 без зміщення тексту",
-                "Install free metric-compatible fonts so .docx files match Windows layout",
+            loc.pick(
+                "Встановіть сумісні шрифти, щоб .docx відкривалися 1-в-1 без зміщення тексту",
+                "Install metric-compatible fonts so .docx files match Windows layout",
             )
         })
         .build();
@@ -96,89 +89,211 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
     if fonts_installed {
         fonts_row.add_suffix(
             &gtk::Label::builder()
-                .label(tr(lang, "Встановлено", "Installed"))
+                .label(loc.pick("Встановлено", "Installed"))
                 .valign(gtk::Align::Center)
                 .css_classes(["pebble-pill-healthy"])
                 .build(),
         );
     } else {
         let font_btn = gtk::Button::builder()
-            .label(tr(lang, "Встановити шрифти", "Install Fonts"))
+            .label(loc.pick("Встановити шрифти", "Install Fonts"))
             .valign(gtk::Align::Center)
             .css_classes(["suggested-action"])
             .build();
         let overlay_f = toast_overlay.clone();
         let row_f = fonts_row.clone();
+        let loc_f = loc.clone();
         font_btn.connect_clicked(move |btn| {
             btn.set_sensitive(false);
-            btn.set_label(tr(lang, "Встановлення…", "Installing…"));
-            show_toast(
-                &overlay_f,
-                tr(
-                    lang,
-                    "Встановлення сумісних шрифтів Office...",
-                    "Installing Office-compatible fonts...",
-                ),
-            );
             let b_c = btn.clone();
             let r_c = row_f.clone();
             let ov = overlay_f.clone();
+            let l = loc_f.clone();
             gtk::glib::MainContext::default().spawn_local(async move {
                 let res = gtk::gio::spawn_blocking(doctor::install_office_fonts).await;
                 match res {
                     Ok(Ok(msg)) => {
-                        b_c.set_label(tr(lang, "Встановлено", "Installed"));
+                        b_c.set_label(l.pick("Встановлено", "Installed"));
                         b_c.remove_css_class("suggested-action");
                         r_c.set_subtitle(&msg);
                         show_toast(&ov, &msg);
                     }
                     Ok(Err(err)) => {
                         b_c.set_sensitive(true);
-                        b_c.set_label(tr(lang, "Встановити шрифти", "Install Fonts"));
                         show_toast(&ov, &format!("{err}"));
                     }
-                    Err(_) => {
-                        b_c.set_sensitive(true);
-                        b_c.set_label(tr(lang, "Встановити шрифти", "Install Fonts"));
-                    }
+                    Err(_) => b_c.set_sensitive(true),
                 }
             });
         });
         fonts_row.add_suffix(&font_btn);
     }
     health_group.add(&fonts_row);
+
+    // One-click Support Report row
+    let support_row = adw::ActionRow::builder()
+        .title(loc.t("doctor.support_title"))
+        .subtitle(loc.t("doctor.support_desc"))
+        .build();
+    let support_btn = gtk::Button::builder()
+        .label(loc.t("doctor.support_btn"))
+        .valign(gtk::Align::Center)
+        .build();
+    {
+        let ov_s = toast_overlay.clone();
+        let loc_s = loc.clone();
+        support_btn.connect_clicked(move |_| {
+            let report = doctor::generate_support_report();
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&report);
+                show_toast(
+                    &ov_s,
+                    loc_s.pick(
+                        "Звіт про систему скопійовано в буфер обміну!",
+                        "System passport copied to clipboard!",
+                    ),
+                );
+            }
+        });
+    }
+    support_row.add_suffix(&support_btn);
+    health_group.add(&support_row);
     content.append(&health_group);
 
-    // 2. Battery & Power profile section
+    // 2. Offline Linux Error Translator card
+    let err_card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .css_classes(["pebble-stat-card"])
+        .build();
+
+    err_card.append(
+        &gtk::Label::builder()
+            .label(loc.t("doctor.error_title"))
+            .xalign(0.0)
+            .css_classes(["heading"])
+            .build(),
+    );
+    err_card.append(
+        &gtk::Label::builder()
+            .label(loc.t("doctor.error_desc"))
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["caption", "dim-label"])
+            .build(),
+    );
+
+    let err_input_row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(8)
+        .build();
+    let err_entry = gtk::Entry::builder()
+        .placeholder_text("Could not get lock /var/lib/dpkg/lock · Permission denied · Broken packages…")
+        .hexpand(true)
+        .build();
+    let err_btn = gtk::Button::builder()
+        .label(loc.t("doctor.error_btn"))
+        .css_classes(["suggested-action"])
+        .build();
+    err_input_row.append(&err_entry);
+    err_input_row.append(&err_btn);
+    err_card.append(&err_input_row);
+
+    let err_result_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .visible(false)
+        .build();
+    err_card.append(&err_result_box);
+
+    let explain = {
+        let res_box = err_result_box.clone();
+        let ov = toast_overlay.clone();
+        move |text: String| {
+            if text.trim().is_empty() {
+                return;
+            }
+            while let Some(c) = res_box.first_child() {
+                res_box.remove(&c);
+            }
+            let info = doctor::translate_linux_error(&text);
+            res_box.append(
+                &gtk::Label::builder()
+                    .label(&info.title)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .css_classes(["title-4"])
+                    .build(),
+            );
+            res_box.append(
+                &gtk::Label::builder()
+                    .label(&info.explanation)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .selectable(true)
+                    .build(),
+            );
+            if let (Some(fix_id), Some(fix_label)) = (info.fix_id, info.fix_label) {
+                let fix_b = gtk::Button::builder()
+                    .label(fix_label)
+                    .halign(gtk::Align::Start)
+                    .css_classes(["suggested-action"])
+                    .build();
+                let ov_f = ov.clone();
+                fix_b.connect_clicked(move |b| {
+                    b.set_sensitive(false);
+                    let b_c = b.clone();
+                    let o = ov_f.clone();
+                    gtk::glib::MainContext::default().spawn_local(async move {
+                        let res = gtk::gio::spawn_blocking(move || doctor::fix_issue(fix_id)).await;
+                        b_c.set_sensitive(true);
+                        match res {
+                            Ok(Ok(msg)) => show_toast(&o, &msg),
+                            Ok(Err(err)) => show_toast(&o, &format!("{err}")),
+                            Err(_) => {}
+                        }
+                    });
+                });
+                res_box.append(&fix_b);
+            }
+            res_box.set_visible(true);
+        }
+    };
+
+    {
+        let e_c = err_entry.clone();
+        let ex = explain.clone();
+        err_btn.connect_clicked(move |_| ex(e_c.text().to_string()));
+    }
+    {
+        let ex = explain;
+        err_entry.connect_activate(move |e| ex(e.text().to_string()));
+    }
+
+    content.append(&err_card);
+
+    // 3. Battery & Power profile section
     let power_group = adw::PreferencesGroup::builder()
-        .title(tr(lang, "Батарея та живлення", "Battery & Power"))
+        .title(loc.pick("Батарея та живлення", "Battery & Power"))
         .build();
 
     if let Some(bat) = doctor::read_battery_info() {
         let health_str = bat
             .health_percent
-            .map(|h| format!(" · {}: {h}%", tr(lang, "Здоров'я", "Health")))
+            .map(|h| format!(" · {}: {h}%", loc.pick("Здоров'я", "Health")))
             .unwrap_or_default();
-        let subtitle = format!(
-            "{}: {}% ({}){}",
-            tr(lang, "Заряд", "Charge"),
-            bat.capacity_percent,
-            bat.status,
-            health_str
-        );
         power_group.add(
             &adw::ActionRow::builder()
-                .title(tr(lang, "Батарея ноутбука", "Laptop Battery"))
-                .subtitle(&subtitle)
+                .title(loc.pick("Батарея ноутбука", "Laptop Battery"))
+                .subtitle(format!("{}% ({}){}", bat.capacity_percent, bat.status, health_str))
                 .build(),
         );
     }
 
     let active_profile = doctor::get_power_profile();
     let profile_row = adw::ActionRow::builder()
-        .title(tr(lang, "Режим продуктивності", "Performance Mode"))
-        .subtitle(tr(
-            lang,
+        .title(loc.pick("Режим продуктивності", "Performance Mode"))
+        .subtitle(loc.pick(
             "Баланс між тишею, автономністю та швидкістю",
             "Balance battery life, noise, and speed",
         ))
@@ -191,9 +306,9 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
         .build();
 
     for (label, profile) in [
-        (tr(lang, "Економія", "Saver"), doctor::PowerProfile::PowerSaver),
-        (tr(lang, "Звичайний", "Balanced"), doctor::PowerProfile::Balanced),
-        (tr(lang, "Максимум", "Max"), doctor::PowerProfile::Performance),
+        (loc.pick("Економія", "Saver"), doctor::PowerProfile::PowerSaver),
+        (loc.pick("Звичайний", "Balanced"), doctor::PowerProfile::Balanced),
+        (loc.pick("Максимум", "Max"), doctor::PowerProfile::Performance),
     ] {
         let btn = gtk::Button::with_label(label);
         if active_profile == Some(profile) {
@@ -208,7 +323,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
                 match res {
                     Ok(Ok(msg)) => show_toast(&overlay, &msg),
                     Ok(Err(err)) => show_toast(&overlay, &format!("{err}")),
-                    Err(_) => show_toast(&overlay, tr(lang, "Помилка зміни режиму", "Failed")),
+                    Err(_) => {}
                 }
             });
         });
@@ -218,11 +333,10 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
     power_group.add(&profile_row);
     content.append(&power_group);
 
-    // 3. Safe Disk Cleaner section
+    // 4. Safe Disk Cleaner section
     let clean_group = adw::PreferencesGroup::builder()
-        .title(tr(lang, "Безпечне прибирання диска", "Safe Disk Cleaner"))
-        .description(tr(
-            lang,
+        .title(loc.pick("Безпечне прибирання диска", "Safe Disk Cleaner"))
+        .description(loc.pick(
             "Видаляє лише тимчасові файли та кеш — ваші документи залишаються недоторканими",
             "Removes only cache and trash — your personal files stay untouched",
         ))
@@ -232,7 +346,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
         let subtitle = format!(
             "{} · {}: {}",
             cat.description,
-            tr(lang, "Можна звільнити", "Can free"),
+            loc.pick("Можна звільнити", "Can free"),
             cleaner::format_bytes(cat.estimated_bytes)
         );
         let row = adw::ActionRow::builder()
@@ -241,7 +355,7 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
             .build();
 
         let btn = gtk::Button::builder()
-            .label(tr(lang, "Очистити", "Clean"))
+            .label(loc.t("common.clean"))
             .valign(gtk::Align::Center)
             .build();
 
@@ -262,14 +376,11 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
                 match res {
                     Ok(Ok(freed)) => {
                         let freed_str = cleaner::format_bytes(freed);
-                        row_ref.set_subtitle(&format!(
-                            "{}: {freed_str}",
-                            tr(lang, "Очищено! Звільнено", "Cleaned! Freed")
-                        ));
+                        row_ref.set_subtitle(&format!("Звільнено: {freed_str}"));
                         show_toast(&overlay, &format!("{cat_title}: {freed_str}"));
                     }
                     Ok(Err(err)) => show_toast(&overlay, &format!("{err}")),
-                    Err(_) => show_toast(&overlay, tr(lang, "Очищення перервано", "Cancelled")),
+                    Err(_) => {}
                 }
             });
         });
@@ -277,7 +388,101 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, lang: Language) -> gtk::Wid
         row.add_suffix(&btn);
         clean_group.add(&row);
     }
-
     content.append(&clean_group);
+
+    // 5. "What's using space?" — Top 10 Largest Files (async scan)
+    let large_group = adw::PreferencesGroup::builder()
+        .title(loc.t("doctor.large_files_title"))
+        .description(loc.t("doctor.large_files_desc"))
+        .build();
+
+    let large_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    large_list.append(
+        &adw::ActionRow::builder()
+            .title(loc.pick("Пошук найбільших файлів…", "Scanning for large files…"))
+            .build(),
+    );
+    large_group.add(&large_list);
+    content.append(&large_group);
+
+    {
+        let list_c = large_list.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        gtk::glib::MainContext::default().spawn_local(async move {
+            let found = gtk::gio::spawn_blocking(|| cleaner::find_largest_files(10)).await;
+            while let Some(c) = list_c.first_child() {
+                list_c.remove(&c);
+            }
+            match found {
+                Ok(files) if !files.is_empty() => {
+                    for file in files {
+                        let parent_hint = file
+                            .path
+                            .parent()
+                            .and_then(|p| p.file_name())
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("~");
+                        let row = adw::ActionRow::builder()
+                            .title(&file.name)
+                            .subtitle(format!("{} · {parent_hint}", file.size_human))
+                            .build();
+
+                        let open_btn = gtk::Button::builder()
+                            .icon_name("folder-open-symbolic")
+                            .tooltip_text(loc_c.pick("Показати в папці", "Reveal in folder"))
+                            .valign(gtk::Align::Center)
+                            .css_classes(["flat"])
+                            .build();
+                        let p_open = file.path.clone();
+                        open_btn.connect_clicked(move |_| {
+                            let _ = cleaner::reveal_in_file_manager(&p_open);
+                        });
+
+                        let trash_btn = gtk::Button::builder()
+                            .icon_name("user-trash-symbolic")
+                            .tooltip_text(loc_c.pick("У смітник", "Move to Trash"))
+                            .valign(gtk::Align::Center)
+                            .css_classes(["flat"])
+                            .build();
+                        let p_trash = file.path.clone();
+                        let row_c = row.clone();
+                        let ov_t = ov_c.clone();
+                        trash_btn.connect_clicked(move |b| {
+                            b.set_sensitive(false);
+                            match cleaner::move_file_to_trash(&p_trash) {
+                                Ok(msg) => {
+                                    row_c.set_visible(false);
+                                    show_toast(&ov_t, &msg);
+                                }
+                                Err(err) => {
+                                    b.set_sensitive(true);
+                                    show_toast(&ov_t, &format!("{err}"));
+                                }
+                            }
+                        });
+
+                        row.add_suffix(&open_btn);
+                        row.add_suffix(&trash_btn);
+                        list_c.append(&row);
+                    }
+                }
+                _ => {
+                    list_c.append(
+                        &adw::ActionRow::builder()
+                            .title(loc_c.pick(
+                                "Великих файлів (> 5 МБ) не знайдено",
+                                "No large files (> 5 MB) found",
+                            ))
+                            .build(),
+                    );
+                }
+            }
+        });
+    }
+
     scroll.upcast()
 }

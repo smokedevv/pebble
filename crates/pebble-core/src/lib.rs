@@ -4,14 +4,17 @@
 //! and reused from desktop UI, CLI, or background helpers.
 
 pub mod apps;
+pub mod caffeine;
 pub mod cleaner;
 pub mod compat;
 pub mod doctor;
 pub mod guide;
+pub mod i18n;
 pub mod privacy;
 pub mod settings;
 pub mod snapshots;
 pub mod sys;
+pub mod tools;
 pub mod updater;
 pub mod webapps;
 

@@ -26,10 +26,14 @@
 Завантажте готовий `.deb` пакет зі сторінки [GitHub Releases](https://github.com/smokedevv/pebble/releases) та встановіть його в один клік або командою:
 
 ```bash
-sudo apt install ./pebble_0.4.0_amd64.deb
+sudo apt install ./pebble_0.5.0_amd64.deb
 ```
 
 Історію версій дивіться у [CHANGELOG.md](CHANGELOG.md) або прямо в інтерфейсі Pebble (кнопка «Журнал змін»).
+
+## Додати власну мову
+
+Pebble підтримує відкриті JSON-переклади! Відкрийте `web/translate/index.html` (або див. [locales/README.md](locales/README.md)), перекладіть рядки на свою мову та імпортуйте `.json` у вікні вибору мови Pebble.
 
 Після встановлення **Pebble** з'явиться у меню програм із власною іконкою.
 

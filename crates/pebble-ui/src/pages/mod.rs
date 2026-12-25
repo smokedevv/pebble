@@ -5,6 +5,7 @@ pub mod guide;
 pub mod home;
 pub mod privacy;
 pub mod snapshots;
+pub mod tools;
 
 use gtk4 as gtk;
 use libadwaita as adw;
