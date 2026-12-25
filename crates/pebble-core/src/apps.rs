@@ -497,8 +497,18 @@ fn extract_archive_app(source: &Path) -> Result<String> {
 }
 
 /// Update system packages (APT/DNF), Snap, and Flatpak applications in one step.
+/// Respects the user's `auto_snapshot_before_update` preference.
 pub fn run_all_updates() -> Result<String> {
     let mut notes = Vec::new();
+
+    let cfg = crate::settings::load_settings();
+    if cfg.auto_snapshot_before_update
+        && crate::snapshots::detect_backend() != crate::snapshots::SnapshotBackend::Unavailable
+    {
+        if crate::snapshots::create_restore_point("Автознімок перед оновленням Pebble").is_ok() {
+            notes.push("Створено автознімок");
+        }
+    }
 
     if command_exists("apt-get") {
         run_privileged("sh", &["-c", "apt-get update && apt-get upgrade -y"])?;

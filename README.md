@@ -26,8 +26,10 @@
 Завантажте готовий `.deb` пакет зі сторінки [GitHub Releases](https://github.com/smokedevv/pebble/releases) та встановіть його в один клік або командою:
 
 ```bash
-sudo apt install ./pebble_0.3.0_amd64.deb
+sudo apt install ./pebble_0.4.0_amd64.deb
 ```
+
+Історію версій дивіться у [CHANGELOG.md](CHANGELOG.md) або прямо в інтерфейсі Pebble (кнопка «Журнал змін»).
 
 Після встановлення **Pebble** з'явиться у меню програм із власною іконкою.
 

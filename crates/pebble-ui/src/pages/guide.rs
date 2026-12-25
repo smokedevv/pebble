@@ -1,13 +1,15 @@
+use crate::i18n::tr;
 use crate::pages::page_container;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use pebble_core::guide::{self, GUIDE_CATEGORIES};
+use pebble_core::settings::Language;
 use pebble_core::sys;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub fn build_page() -> gtk::Widget {
+pub fn build_page(lang: Language) -> gtk::Widget {
     let (scroll, content) = page_container();
 
     let profile = sys::detect_distro_profile();
@@ -19,7 +21,8 @@ pub fn build_page() -> gtk::Widget {
 
     let distro_pill = gtk::Label::builder()
         .label(format!(
-            "Адаптовано під: {} · {}",
+            "{}: {} · {}",
+            tr(lang, "Адаптовано під", "Tailored for"),
             profile.pretty_name,
             profile.desktop.display_name()
         ))
@@ -30,7 +33,11 @@ pub fn build_page() -> gtk::Widget {
     content.append(&context_row);
 
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Пошук підказки (наприклад: Word, Office, скріншот, диск C, флешка)...")
+        .placeholder_text(tr(
+            lang,
+            "Пошук підказки (наприклад: Word, Office, скріншот, диск C, флешка)...",
+            "Search tips (e.g. Word, Office, screenshot, USB, sound)...",
+        ))
         .hexpand(true)
         .build();
     content.append(&search);
@@ -40,7 +47,7 @@ pub fn build_page() -> gtk::Widget {
         .column_spacing(6)
         .row_spacing(6)
         .min_children_per_line(2)
-        .max_children_per_line(7)
+        .max_children_per_line(8)
         .build();
 
     let count_label = gtk::Label::builder()
@@ -85,17 +92,25 @@ pub fn build_page() -> gtk::Widget {
                     btn.add_css_class("flat");
                 }
             }
-            populate_topics(&list_ref, &count_ref, &cat_ref.borrow(), &q_ref.borrow());
+            populate_topics(
+                &list_ref,
+                &count_ref,
+                &cat_ref.borrow(),
+                &q_ref.borrow(),
+                lang,
+            );
         });
 
-        chip_buttons.borrow_mut().push(((*cat).to_string(), chip.clone()));
+        chip_buttons
+            .borrow_mut()
+            .push(((*cat).to_string(), chip.clone()));
         chips_flow.insert(&chip, -1);
     }
 
     content.append(&chips_flow);
     content.append(&count_label);
 
-    populate_topics(&list_box, &count_label, "Усі", "");
+    populate_topics(&list_box, &count_label, "Усі", "", lang);
 
     let list_clone = list_box.clone();
     let count_clone = count_label.clone();
@@ -108,6 +123,7 @@ pub fn build_page() -> gtk::Widget {
             &count_clone,
             &cat_clone.borrow(),
             &q_clone.borrow(),
+            lang,
         );
     });
 
@@ -120,20 +136,30 @@ fn populate_topics(
     count_label: &gtk::Label,
     category: &str,
     query: &str,
+    lang: Language,
 ) {
     while let Some(child) = list_box.first_child() {
         list_box.remove(&child);
     }
 
     let topics = guide::search_topics_in_category(category, query);
-    count_label.set_label(&format!("Показано підказок: {}", topics.len()));
+    count_label.set_label(&format!(
+        "{}: {}",
+        tr(lang, "Показано підказок", "Showing tips"),
+        topics.len()
+    ));
 
     if topics.is_empty() {
-        let empty = adw::ActionRow::builder()
-            .title("Нічого не знайдено")
-            .subtitle("Спробуйте інше слово, наприклад «програми», «звук» або «флешка»")
-            .build();
-        list_box.append(&empty);
+        list_box.append(
+            &adw::ActionRow::builder()
+                .title(tr(lang, "Нічого не знайдено", "Nothing found"))
+                .subtitle(tr(
+                    lang,
+                    "Спробуйте інше слово, наприклад «Office», «програми» або «звук»",
+                    "Try another keyword such as Office, apps, or sound",
+                ))
+                .build(),
+        );
         return;
     }
 

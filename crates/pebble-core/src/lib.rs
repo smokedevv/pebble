@@ -9,9 +9,11 @@ pub mod compat;
 pub mod doctor;
 pub mod guide;
 pub mod privacy;
+pub mod settings;
 pub mod snapshots;
 pub mod sys;
 pub mod updater;
+pub mod webapps;
 
 use thiserror::Error;
 

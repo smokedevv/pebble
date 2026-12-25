@@ -2,16 +2,24 @@ use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 
+mod i18n;
 mod pages;
 mod window;
 
 const APP_ID: &str = "io.github.smokedevv.Pebble";
 
 fn main() -> gtk::glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
 
     app.connect_startup(|_| load_css());
-    app.connect_activate(window::build_ui);
+    app.connect_activate(|app| window::build_ui(app, None));
+    app.connect_open(|app, files, _hint| {
+        let initial_file = files.first().and_then(|f| f.path());
+        window::build_ui(app, initial_file);
+    });
     app.run()
 }
 

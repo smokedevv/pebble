@@ -1,4 +1,5 @@
-//! System Doctor — plain-language diagnostics, safe auto-fixes, and battery health.
+//! System Doctor — plain-language diagnostics (network, audio, GPU drivers,
+//! disk, packages, Office fonts), safe auto-fixes, and battery health.
 
 use crate::cleaner::format_bytes;
 use crate::sys::{command_exists, read_root_disk_usage, run_command, run_privileged};
@@ -47,11 +48,12 @@ impl PowerProfile {
     }
 }
 
-/// Run real lightweight health checks across network, audio, disk, and packages.
+/// Run real lightweight health checks across network, audio, GPU, disk, and packages.
 pub fn run_quick_checkup() -> Vec<HealthCheck> {
     vec![
         check_network(),
         check_audio(),
+        check_gpu_driver(),
         check_disk_space(),
         check_package_health(),
     ]
@@ -112,6 +114,79 @@ fn check_audio() -> HealthCheck {
             status: HealthStatus::Issue,
             message: "Аудіосервер не відповідає — можна безпечно перезапустити звук".into(),
             can_autofix: true,
+        }
+    }
+}
+
+fn check_gpu_driver() -> HealthCheck {
+    let lspci_out = run_command("lspci", &[]).unwrap_or_default();
+    let modules = fs::read_to_string("/proc/modules").unwrap_or_default();
+    evaluate_gpu_driver(&lspci_out, &modules)
+}
+
+pub(crate) fn evaluate_gpu_driver(lspci_out: &str, modules: &str) -> HealthCheck {
+    let gpu_lines: Vec<&str> = lspci_out
+        .lines()
+        .filter(|l| {
+            let low = l.to_ascii_lowercase();
+            low.contains("vga") || low.contains("3d controller") || low.contains("display controller")
+        })
+        .collect();
+
+    let combined = gpu_lines.join(" | ");
+    let low = combined.to_ascii_lowercase();
+    let has_nvidia_mod = modules.lines().any(|l| l.starts_with("nvidia "));
+    let has_nouveau_mod = modules.lines().any(|l| l.starts_with("nouveau "));
+
+    if low.contains("nvidia") {
+        if has_nvidia_mod {
+            HealthCheck {
+                id: "gpu".into(),
+                title: "Відеодрайвер (NVIDIA)".into(),
+                status: HealthStatus::Healthy,
+                message: "Пропрієтарний драйвер NVIDIA активний і працює коректно".into(),
+                can_autofix: false,
+            }
+        } else if has_nouveau_mod || !has_nvidia_mod {
+            HealthCheck {
+                id: "gpu".into(),
+                title: "Відеодрайвер (NVIDIA)".into(),
+                status: HealthStatus::Warning,
+                message: "Виявлено відеокарту NVIDIA без офіційного драйвера — для ігор і плавності варто встановити рекомендований драйвер".into(),
+                can_autofix: command_exists("ubuntu-drivers"),
+            }
+        } else {
+            HealthCheck {
+                id: "gpu".into(),
+                title: "Відеодрайвер".into(),
+                status: HealthStatus::Healthy,
+                message: "Графічна підсистема активна".into(),
+                can_autofix: false,
+            }
+        }
+    } else if low.contains("amd") || low.contains("radeon") {
+        HealthCheck {
+            id: "gpu".into(),
+            title: "Відеодрайвер (AMD)".into(),
+            status: HealthStatus::Healthy,
+            message: "Драйвер AMD (amdgpu / Mesa) вбудований у систему і працює з коробки".into(),
+            can_autofix: false,
+        }
+    } else if low.contains("intel") {
+        HealthCheck {
+            id: "gpu".into(),
+            title: "Відеодрайвер (Intel)".into(),
+            status: HealthStatus::Healthy,
+            message: "Графіка Intel (Mesa) працює з коробки без додаткових драйверів".into(),
+            can_autofix: false,
+        }
+    } else {
+        HealthCheck {
+            id: "gpu".into(),
+            title: "Відеодрайвер".into(),
+            status: HealthStatus::Healthy,
+            message: "Графічний адаптер працює зі стандартним системним драйвером".into(),
+            can_autofix: false,
         }
     }
 }
@@ -186,6 +261,56 @@ fn check_package_health() -> HealthCheck {
     }
 }
 
+/// Check whether Office-compatible metric fonts (Carlito / Liberation) are installed.
+pub fn check_office_fonts_installed() -> bool {
+    if command_exists("fc-list") {
+        if let Ok(out) = run_command("fc-list", &[":", "family"]) {
+            let low = out.to_ascii_lowercase();
+            return low.contains("carlito") && low.contains("liberation");
+        }
+    }
+    Path::new("/usr/share/fonts/truetype/crosextra").exists()
+}
+
+/// Install free metric-compatible Office fonts (Calibri/Cambria/Times/Arial equivalents).
+pub fn install_office_fonts() -> Result<String> {
+    if command_exists("apt-get") {
+        run_privileged(
+            "apt-get",
+            &[
+                "install",
+                "-y",
+                "fonts-crosextra-carlito",
+                "fonts-crosextra-caladea",
+                "fonts-liberation",
+            ],
+        )?;
+        Ok("Сумісні шрифти для документів Word/Excel встановлено".into())
+    } else if command_exists("dnf") {
+        run_privileged(
+            "dnf",
+            &[
+                "install",
+                "-y",
+                "google-carlito-fonts",
+                "google-crosextra-caladea-fonts",
+                "liberation-fonts",
+            ],
+        )?;
+        Ok("Сумісні шрифти для документів Word/Excel встановлено".into())
+    } else if command_exists("pacman") {
+        run_privileged(
+            "pacman",
+            &["-S", "--noconfirm", "ttf-carlito", "ttf-caladea", "ttf-liberation"],
+        )?;
+        Ok("Сумісні шрифти для документів Word/Excel встановлено".into())
+    } else {
+        Err(PebbleError::CommandFailed(
+            "Не знайдено підтримуваний пакетний менеджер для встановлення шрифтів".into(),
+        ))
+    }
+}
+
 /// Apply a safe, predefined repair for a known check ID.
 pub fn fix_issue(check_id: &str) -> Result<String> {
     match check_id {
@@ -212,6 +337,16 @@ pub fn fix_issue(check_id: &str) -> Result<String> {
             run_command("nmcli", &["networking", "off"])?;
             run_command("nmcli", &["networking", "on"])?;
             Ok("Мережевий модуль перезапущено".into())
+        }
+        "gpu" => {
+            if command_exists("ubuntu-drivers") {
+                run_privileged("ubuntu-drivers", &["install"])?;
+                Ok("Рекомендований драйвер NVIDIA встановлено — перезавантажте ПК".into())
+            } else {
+                Err(PebbleError::CommandFailed(
+                    "Автовстановлення драйвера NVIDIA підтримується в Ubuntu/Mint через ubuntu-drivers".into(),
+                ))
+            }
         }
         "packages" => {
             run_privileged("sh", &["-c", "dpkg --configure -a && apt-get -f install -y"])?;
@@ -280,4 +415,19 @@ pub fn get_power_profile() -> Option<PowerProfile> {
 pub fn set_power_profile(profile: PowerProfile) -> Result<String> {
     run_command("powerprofilesctl", &["set", profile.as_cli_str()])?;
     Ok(format!("Режим живлення змінено на {}", profile.as_cli_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluates_nvidia_driver_states() {
+        let lspci = "01:00.0 VGA compatible controller: NVIDIA Corporation GeForce RTX 4060\n";
+        let loaded = evaluate_gpu_driver(lspci, "nvidia 65536000 12 - Live 0x0\n");
+        assert_eq!(loaded.status, HealthStatus::Healthy);
+
+        let nouveau = evaluate_gpu_driver(lspci, "nouveau 2800000 1 - Live 0x0\n");
+        assert_eq!(nouveau.status, HealthStatus::Warning);
+    }
 }

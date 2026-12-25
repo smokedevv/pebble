@@ -135,3 +135,15 @@ button.suggested-action:active {
   color: @accent_color;
   font-weight: 600;
 }
+
+.pebble-drop-zone {
+  background-color: alpha(currentColor, 0.025);
+  border: 2px dashed alpha(currentColor, 0.16);
+  border-radius: 14px;
+  padding: 18px;
+}
+
+.pebble-drop-zone-hover {
+  background-color: @pebble_sage_soft;
+  border-color: @pebble_sage;
+}
