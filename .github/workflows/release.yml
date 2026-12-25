@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK4 & Libadwaita dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev dpkg
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release -p pebble-ui
+
+      - name: Package .deb and .tar.gz
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$VERSION" == "main" || -z "$VERSION" ]]; then
+            VERSION="0.1.0"
+          fi
+
+          PKG_DIR="dist/pebble_${VERSION}_amd64"
+          mkdir -p \
+            "$PKG_DIR/DEBIAN" \
+            "$PKG_DIR/usr/bin" \
+            "$PKG_DIR/usr/share/applications" \
+            "$PKG_DIR/usr/share/icons/hicolor/scalable/apps" \
+            "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps"
+
+          install -m 0755 target/release/pebble "$PKG_DIR/usr/bin/pebble"
+          install -m 0644 assets/io.github.smokedevv.Pebble.desktop "$PKG_DIR/usr/share/applications/"
+          install -m 0644 assets/icons/io.github.smokedevv.Pebble.svg "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/"
+          install -m 0644 assets/icons/io.github.smokedevv.Pebble-symbolic.svg "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps/"
+
+          cat > "$PKG_DIR/DEBIAN/control" <<EOF
+          Package: pebble
+          Version: ${VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-4-1, libadwaita-1-0
+          Maintainer: smokedevv <smokedevv@users.noreply.github.com>
+          Description: Lightweight Rust + GTK4 Linux care center for beginners
+           Pebble makes everyday Linux usage effortless with a universal app
+           installer, plain-language system doctor, safe disk cleaner, restore
+           points, privacy controls, and a beginner guide.
+          EOF
+
+          dpkg-deb --build "$PKG_DIR" "dist/pebble_${VERSION}_amd64.deb"
+          tar -czf "dist/pebble-${VERSION}-linux-x86_64.tar.gz" -C target/release pebble
+          ls -lh dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pebble-linux-x86_64
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/*.tar.gz \
+            --title "Pebble ${GITHUB_REF_NAME}" \
+            --notes "Готовий пакет \`.deb\` (Ubuntu 24.04+ / Debian / Linux Mint) та портативний бінарник \`pebble\` для Linux x86_64."
