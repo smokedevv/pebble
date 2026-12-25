@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pebble-core",
+    "crates/pebble-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["smokedevv"]
+repository = "https://github.com/smokedevv/pebble"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

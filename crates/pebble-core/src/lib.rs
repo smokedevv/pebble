@@ -1,0 +1,28 @@
+//! Core backend library for Pebble — a beginner-friendly Linux care center.
+//!
+//! Kept strictly independent from any GUI toolkit so every module can be tested
+//! and reused from desktop UI, CLI, or background helpers.
+
+pub mod apps;
+pub mod cleaner;
+pub mod doctor;
+pub mod guide;
+pub mod privacy;
+pub mod snapshots;
+
+use thiserror::Error;
+
+/// Unified error type for Pebble core operations.
+#[derive(Debug, Error)]
+pub enum PebbleError {
+    #[error("System command failed: {0}")]
+    CommandFailed(String),
+
+    #[error("Unsupported package or file format: {0}")]
+    UnsupportedFormat(String),
+
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+pub type Result<T> = std::result::Result<T, PebbleError>;

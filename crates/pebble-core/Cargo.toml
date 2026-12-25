@@ -1,0 +1,10 @@
+[package]
+name = "pebble-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core system diagnostics, package installer, cleaner, and snapshot logic for Pebble"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

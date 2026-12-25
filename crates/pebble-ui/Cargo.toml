@@ -1,0 +1,15 @@
+[package]
+name = "pebble-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lightweight native GTK4 + Libadwaita desktop interface for Pebble"
+
+[[bin]]
+name = "pebble"
+path = "src/main.rs"
+
+[dependencies]
+gtk4 = "0.9"
+libadwaita = { version = "0.7", features = ["v1_5"] }
+pebble-core = { path = "../pebble-core" }
