@@ -504,10 +504,9 @@ pub fn run_all_updates() -> Result<String> {
     let cfg = crate::settings::load_settings();
     if cfg.auto_snapshot_before_update
         && crate::snapshots::detect_backend() != crate::snapshots::SnapshotBackend::Unavailable
+        && crate::snapshots::create_restore_point("Автознімок перед оновленням Pebble").is_ok()
     {
-        if crate::snapshots::create_restore_point("Автознімок перед оновленням Pebble").is_ok() {
-            notes.push("Створено автознімок");
-        }
+        notes.push("Створено автознімок");
     }
 
     if command_exists("apt-get") {

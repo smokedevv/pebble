@@ -136,7 +136,6 @@ pub(crate) fn evaluate_gpu_driver(lspci_out: &str, modules: &str) -> HealthCheck
     let combined = gpu_lines.join(" | ");
     let low = combined.to_ascii_lowercase();
     let has_nvidia_mod = modules.lines().any(|l| l.starts_with("nvidia "));
-    let has_nouveau_mod = modules.lines().any(|l| l.starts_with("nouveau "));
 
     if low.contains("nvidia") {
         if has_nvidia_mod {
@@ -147,21 +146,13 @@ pub(crate) fn evaluate_gpu_driver(lspci_out: &str, modules: &str) -> HealthCheck
                 message: "Пропрієтарний драйвер NVIDIA активний і працює коректно".into(),
                 can_autofix: false,
             }
-        } else if has_nouveau_mod || !has_nvidia_mod {
+        } else {
             HealthCheck {
                 id: "gpu".into(),
                 title: "Відеодрайвер (NVIDIA)".into(),
                 status: HealthStatus::Warning,
                 message: "Виявлено відеокарту NVIDIA без офіційного драйвера — для ігор і плавності варто встановити рекомендований драйвер".into(),
                 can_autofix: command_exists("ubuntu-drivers"),
-            }
-        } else {
-            HealthCheck {
-                id: "gpu".into(),
-                title: "Відеодрайвер".into(),
-                status: HealthStatus::Healthy,
-                message: "Графічна підсистема активна".into(),
-                can_autofix: false,
             }
         }
     } else if low.contains("amd") || low.contains("radeon") {
