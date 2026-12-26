@@ -1,6 +1,6 @@
 # Pebble
 
-[![Crowdin](https://badges.crowdin.net/pebble/localized.svg)](https://crowdin.com/project/pebble)
+[![Crowdin](https://img.shields.io/badge/Crowdin-Translate-2E9E7B?logo=crowdin&logoColor=white)](https://crowdin.com/project/pebble)
 [![GitHub Release](https://img.shields.io/github/v/release/smokedevv/pebble?color=2E9E7B&label=Release)](https://github.com/smokedevv/pebble/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
