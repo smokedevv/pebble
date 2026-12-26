@@ -1,71 +1,144 @@
-# Pebble
+<div align="center">
+  <img src="assets/icons/io.github.smokedevv.Pebble.svg" width="84" height="84" alt="Pebble logo" />
 
-[![Crowdin](https://img.shields.io/badge/Crowdin-Translate-2E9E7B?logo=crowdin&logoColor=white)](https://crowdin.com/project/pebble)
-[![GitHub Release](https://img.shields.io/github/v/release/smokedevv/pebble?color=2E9E7B&label=Release)](https://github.com/smokedevv/pebble/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  <h1>Pebble</h1>
 
-**Pebble** — легкий нативний застосунок на **Rust + GTK4 / Libadwaita**, який робить щоденне користування Linux простим і зрозумілим навіть для людей без технічного досвіду.
+  <p>
+    <strong>Легкий нативний центр турботи про Linux без терміналу.</strong><br />
+    Написано на Rust + GTK4 / Libadwaita — 591 КБ замість важких Electron-комбайнів.
+  </p>
 
-> Мінімум місця на диску, мінімум оперативної пам'яті, жодного страху перед терміналом.
+  <p>
+    <a href="https://github.com/smokedevv/pebble/releases/latest">
+      <img src="https://img.shields.io/github/v/release/smokedevv/pebble?color=2E9E7B&label=Release&style=flat-square" alt="Latest Release" />
+    </a>
+    <a href="https://smokedevv.github.io/pebble/">
+      <img src="https://img.shields.io/badge/Website-smokedevv.github.io%2Fpebble-2E9E7B?style=flat-square" alt="Website" />
+    </a>
+    <a href="https://crowdin.com/project/pebble">
+      <img src="https://img.shields.io/badge/Crowdin-7%20languages-2E9E7B?logo=crowdin&logoColor=white&style=flat-square" alt="Crowdin" />
+    </a>
+    <a href="https://github.com/smokedevv/pebble/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/smokedevv/pebble/ci.yml?label=CI&style=flat-square" alt="CI Status" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-3B4252?style=flat-square" alt="MIT License" />
+    </a>
+  </p>
 
-## Основні розділи
+  <p>
+    <a href="https://smokedevv.github.io/pebble/"><strong>Сайт проєкту</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-linux_0.7.0_amd64.deb"><strong>Завантажити .deb (591 КБ)</strong></a>
+    &nbsp;·&nbsp;
+    <a href="CHANGELOG.md"><strong>Журнал змін</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://crowdin.com/project/pebble"><strong>Перекласти</strong></a>
+  </p>
 
-1. **Головна** — скульптурний моноліт стану системи (смарагд / бурштин / багряний), швидка діагностика по кліку, 3-колонкова панель показників, режим фільму та перевірка оновлень Pebble.
-2. **Програми** — універсальний інсталятор (`.deb`, `.rpm`, `.AppImage`, `.flatpakref`, архіви), менеджер автозапуску, готові набори й каталог із 29 програм зі справжніми кольоровими іконками.
-3. **Сумісність** — перевірка, чи піде Windows-програма або гра на Linux (локальна база + Flathub і ProtonDB), вебдодатки в один клік та історія перевірок.
-4. **Файли і Конвертер** — локальний конвертер (Фото, Відео, Аудіо, Документи), стиснення відео під Discord/Telegram, стиснення PDF/фото, очищення GPS-метаданих та об'єднання PDF.
-5. **Лікар і Прибирання** — діагностика мережі, звуку, відеодрайвера та пакетів, тест динаміків і мікрофона, перекладач помилок, шрифти Office, очищення кешу/залишків APT+Flatpak і топ-10 великих файлів.
-6. **Відновлення і Бекап** — точки відновлення системи (Timeshift / Snapper) з відкатом і автознімком + копії особистих файлів.
-7. **Захист і Пристрої** — перевірка файлів (ClamAV + SHA-256 / VirusTotal), брандмауер, дозволи Flatpak-програм і робота з флешками (відкрити, безпечно витягти, exFAT/FAT32).
-8. **Допомога** — інтерактивна база знань, адаптована під встановлений дистрибутив і робоче середовище (включно з переходом із Microsoft Office).
-9. **Налаштування** — світла/темна/системна тема, 5 акцентних палітр, вибір мови (**Українська**, **English**, **Polski** + спільнота) та кеш.
+  <br />
 
-## Архітектура
+  <img src="assets/preview.png" width="880" alt="Інтерфейс Pebble v0.7.0 «Смарагд»" />
+</div>
 
-Проєкт організований як Cargo Workspace:
+<br />
 
-- `crates/pebble-core` — уся системна логіка на чистому Rust без прив'язки до UI (легко тестувати та використовувати повторно).
-- `crates/pebble-ui` — нативний легкий інтерфейс на GTK4 + Libadwaita.
+## Навіщо Pebble
 
-## Швидке встановлення (без Rust)
+Більшість щоденних задач на Linux — встановити `.AppImage`, перевірити чи піде гра, стиснути відео під Discord, прибрати GPS із фото, відформатувати флешку під Windows або зрозуміти помилку `dpkg` — досі змушують новачків шукати команди в Google.
 
-Завантажте готовий `.deb` пакет зі сторінки [GitHub Releases](https://github.com/smokedevv/pebble/releases) та встановіть його в один клік або командою:
+**Pebble** збирає все це в одному швидкому, рідному для GNOME / Ubuntu вікні без реклами, телеметрії та зайвого шуму.
+
+| Показник | Pebble |
+| :--- | :--- |
+| **Розмір пакета** | ~591 КБ (`.deb`), без Electron і веб-рушіїв |
+| **Приватність** | 100% локально, відкритий код MIT, жодної телеметрії |
+| **Оновлення** | Вбудована перевірка GitHub Releases та оновлення в один клік |
+| **Мови** | Українська, English, Polski, Deutsch, Français, Español, Slovenčina |
+
+---
+
+## Можливості
+
+| Розділ | Що вміє |
+| :--- | :--- |
+| **Головна** | Скульптурний моноліт стану системи (смарагд / бурштин / багряний), швидка діагностика по кліку, 3-колонкова панель показників і режим фільму (`systemd-inhibit`). |
+| **Програми** | Drag & Drop інсталятор (`.deb`, `.rpm`, `.AppImage`, `.flatpakref`), менеджер автозапуску (`~/.config/autostart`), 4 готові набори програм і каталог із 29 програм зі справжніми кольоровими іконками. |
+| **Сумісність** | Перевірка Windows-програм та ігор (локальна база + живий пошук у Flathub і ProtonDB), створення вебдодатків (Word Online, Figma, Photopea) як окремих вікон та історія перевірок. |
+| **Файли і Конвертер** | Локальна конвертація Фото, Відео, Аудіо та Документів; стиснення відео під Discord (10 МБ) і Telegram (25 МБ); стиснення й об'єднання PDF; очищення GPS/EXIF-метаданих. |
+| **Лікар і Прибирання** | Діагностика мережі, звуку, відеодрайвера й пакетів, тест динаміків і мікрофона (3с запис із прослуховуванням), перекладач помилок, шрифти Office, топ-10 великих файлів і очищення хвостів APT + Flatpak. |
+| **Відновлення і Бекап** | Реальні точки відновлення (Timeshift / Snapper) з відкатом і автознімком перед оновленням, плюс резервні копії особистих папок. |
+| **Захист і Пристрої** | Сканер файлів перед відкриттям (ClamAV + SHA-256 / VirusTotal), брандмауер UFW, дозволи Flatpak-програм як на смартфоні та робота з флешками (відкрити, безпечно витягти, exFAT / FAT32). |
+| **Допомога** | Інтерактивна база знань, що автоматично підлаштовується під ваш дистрибутив і робоче середовище (включно з переходом із Microsoft Office). |
+| **Налаштування** | Системна / Світла / Темна тема, 5 акцентних палітр, вибір і синхронізація мов спільноти, автоперевірка оновлень та керування кешем. |
+
+---
+
+## Встановлення
+
+### Ubuntu, Linux Mint, Debian, Pop!_OS (`.deb`)
+
+Завантажте останній пакет зі сторінки [GitHub Releases](https://github.com/smokedevv/pebble/releases/latest) і відкрийте подвійним кліком або встановіть командою:
 
 ```bash
 sudo apt install ./pebble-linux_0.7.0_amd64.deb
 ```
 
-Після встановлення **Pebble** з'явиться у меню програм із власною іконкою. Історію версій дивіться у [CHANGELOG.md](CHANGELOG.md) або прямо в інтерфейсі Pebble (кнопка «Журнал змін»).
+Після встановлення **Pebble** з'явиться в меню програм і надалі зможе оновлюватися самостійно прямо з інтерфейсу.
 
-## Переклад і додавання власної мови
+### Інші дистрибутиви Linux (`.tar.gz`)
 
-Перекладати Pebble онлайн можна на **Crowdin** (основна платформа спільноти) або через легку веб-студію без реєстрації:
+Готовий бінарник доступний у [GitHub Releases](https://github.com/smokedevv/pebble/releases/latest) (`pebble-0.7.0-linux-x86_64.tar.gz`). Потрібні лише системні бібліотеки `gtk4` та `libadwaita`.
 
-- 🌍 **Crowdin:** https://crowdin.com/project/pebble
-- 🛠 **Веб-студія (.json):** https://smokedevv.github.io/pebble/translate/
-
-Нові переклади з Crowdin автоматично підтягуються в Pebble кнопкою **«Оновити мови спільноти»** у вікні вибору мови (детальніше в [locales/README.md](locales/README.md)).
-
-## Збірка з вихідного коду (Ubuntu / Debian)
+<details>
+<summary><strong>Збірка з вихідного коду (для розробників)</strong></summary>
 
 ```bash
 # 1. Встановіть Rust (якщо ще не встановлено)
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
-# 2. Встановіть системні бібліотеки GTK4 + Libadwaita та компілятор
+# 2. Встановіть системні бібліотеки GTK4 та Libadwaita (Ubuntu / Debian)
 sudo apt update
 sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev
 
-# 3. Запустіть Pebble
+# 3. Запустіть або зберіть релізний бінарник
 cargo run -p pebble-ui
-```
-
-Для релізної збірки з мінімальним розміром бінарника:
-
-```bash
 cargo build --release -p pebble-ui
 ```
 
-## Ліцензія
+</details>
 
-MIT — див. [LICENSE](LICENSE).
+---
+
+## Переклади та спільнота
+
+Допомогти з перекладом Pebble на вашу мову можна онлайн:
+
+- **Crowdin (основна платформа):** [crowdin.com/project/pebble](https://crowdin.com/project/pebble)
+- **Веб-студія (.json без реєстрації):** [smokedevv.github.io/pebble/translate](https://smokedevv.github.io/pebble/translate/)
+
+Нові переклади з Crowdin автоматично підтягуються в Pebble кнопкою **«Оновити мови спільноти»** у вікні вибору мови (детальніше у [locales/README.md](locales/README.md)).
+
+---
+
+## Архітектура
+
+```text
+pebble/
+├── crates/
+│   ├── pebble-core/   # Уся системна логіка на чистому Rust (без залежності від GUI)
+│   └── pebble-ui/     # Нативний інтерфейс GTK4 + Libadwaita
+├── locales/           # Відкриті JSON-пакети локалізації (uk, en, pl, de, fr, es, sk)
+├── assets/            # Іконки, .desktop, AppStream metainfo.xml
+└── web/               # Сайт проєкту та веб-студія перекладу (GitHub Pages)
+```
+
+---
+
+<div align="center">
+  <p>
+    Поширюється під ліцензією <a href="LICENSE">MIT</a> ·
+    <a href="CHANGELOG.md">Історія версій</a> ·
+    <a href="https://github.com/smokedevv/pebble/issues">Повідомити про помилку</a>
+  </p>
+</div>
