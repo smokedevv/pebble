@@ -2,11 +2,1266 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./translate/" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pebble — Переклад інтерфейсу</title>
+  <title>Pebble — Linux без терміналу</title>
+  <meta name="description" content="Pebble — легкий нативний центр турботи про Linux на Rust + GTK4. Встановлення програм, сумісність, конвертер і стиснення файлів, флешки, лікар системи та бекап без терміналу." />
+  <link rel="icon" type="image/svg+xml" href="./assets/pebble-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #151716;
+      --surface: #1e211f;
+      --surface-2: #252927;
+      --tile: #202221;
+      --ink: #edf0ee;
+      --ink-muted: #98a29c;
+      --border: rgba(237, 240, 238, 0.09);
+      --border-strong: rgba(237, 240, 238, 0.16);
+      --emerald: #2e9e7b;
+      --emerald-hover: #36b08a;
+      --emerald-soft: rgba(46, 158, 123, 0.16);
+      --amber: #d4872a;
+      --amber-soft: rgba(212, 135, 42, 0.16);
+      --crimson: #cf4a44;
+      --crimson-soft: rgba(207, 74, 68, 0.16);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --max: 1120px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--emerald);
+      outline-offset: 2px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navigation */
+    header.site-nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(21, 23, 22, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.92rem;
+      color: var(--ink-muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-btn {
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .lang-btn:hover {
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: var(--radius-sm);
+      background: var(--emerald);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: background-color 150ms ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--emerald-hover);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-weight: 500;
+      font-size: 0.95rem;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 72px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.08fr);
+      gap: 48px;
+      align-items: center;
+    }
+
+    .hero-copy h1 {
+      margin: 0 0 18px;
+      font-size: clamp(2.1rem, 4.1vw, 3.15rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      max-width: 15ch;
+    }
+
+    .hero-copy p.lead {
+      margin: 0 0 28px;
+      font-size: 1.08rem;
+      line-height: 1.6;
+      color: var(--ink-muted);
+      max-width: 48ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .hero-meta {
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    /* Interactive Pebble App Window Showcase */
+    .app-frame {
+      background: #1e1f1e;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .app-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      background: #242625;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+    }
+
+    .win-dots {
+      display: flex;
+      gap: 7px;
+    }
+
+    .win-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .app-body {
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 172px minmax(0, 1fr);
+      gap: 22px;
+      align-items: center;
+    }
+
+    .monolith-tile {
+      position: relative;
+      width: 172px;
+      height: 236px;
+      border-radius: 14px;
+      overflow: hidden;
+      background-color: var(--tile);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      --pulse-dur: 4.8s;
+    }
+
+    .monolith-tile img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .monolith-emis-wrap {
+      position: absolute;
+      inset: 0;
+      animation: pebble-breathe var(--pulse-dur, 4.8s) ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    .monolith-emis {
+      mix-blend-mode: screen;
+      opacity: 0;
+      transition: opacity 550ms ease;
+    }
+
+    .monolith-emis.is-active {
+      opacity: 1;
+    }
+
+    .monolith-vignette {
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.36);
+      pointer-events: none;
+    }
+
+    @keyframes pebble-breathe {
+      0%, 100% { opacity: 0.54; }
+      50% { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .monolith-emis-wrap {
+        animation: none;
+        opacity: 0.88;
+      }
+    }
+
+    .app-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    .app-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .app-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.18rem;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .app-panel p {
+      margin: 0 0 16px;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .state-switcher {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .state-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+      background: transparent;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .state-btn:hover {
+      color: var(--ink);
+    }
+
+    .app-vitals {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      background: #232524;
+    }
+
+    .vital-cell {
+      padding: 12px 16px;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .vital-cell:last-child {
+      border-right: 0;
+    }
+
+    .vital-label {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      margin-bottom: 2px;
+    }
+
+    .vital-value {
+      font-size: 0.86rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sections */
+    section.band {
+      padding: 72px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-head {
+      max-width: 60ch;
+      margin-bottom: 36px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.55rem, 2.8vw, 2.15rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 1rem;
+    }
+
+    /* Interactive 4-Tab Everyday Showcase */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .tab-btn {
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+      color: var(--ink);
+    }
+
+    .showcase-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: 32px;
+      padding: 32px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      align-items: start;
+    }
+
+    .showcase-copy h3 {
+      margin: 0 0 12px;
+      font-size: 1.35rem;
+      letter-spacing: -0.02em;
+    }
+
+    .showcase-copy p {
+      margin: 0 0 20px;
+      color: var(--ink-muted);
+      max-width: 52ch;
+    }
+
+    .showcase-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+    }
+
+    .showcase-list li {
+      display: flex;
+      gap: 10px;
+      font-size: 0.94rem;
+      color: var(--ink);
+    }
+
+    .showcase-list li::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+      margin-top: 9px;
+      flex-shrink: 0;
+    }
+
+    .showcase-preview {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .mock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+
+    .mock-row-title {
+      font-weight: 600;
+      display: block;
+    }
+
+    .mock-row-sub {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .mock-tag {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+      background: var(--emerald-soft);
+      color: #4ed9a6;
+    }
+
+    .mock-tag.neutral {
+      background: var(--surface-2);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    /* Editorial Comparison Rows */
+    .facts-rows {
+      border-top: 1px solid var(--border);
+    }
+
+    .fact-row {
+      display: grid;
+      grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+      gap: 24px;
+      padding: 24px 0;
+      border-bottom: 1px solid var(--border);
+      align-items: baseline;
+    }
+
+    .fact-row dt {
+      font-weight: 600;
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    .fact-row dd {
+      margin: 0;
+      color: var(--ink-muted);
+      max-width: 64ch;
+    }
+
+    /* Download & Install Band */
+    .install-box {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 32px;
+      padding: 32px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      align-items: center;
+    }
+
+    .install-box h2 {
+      margin: 0 0 10px;
+      font-size: 1.65rem;
+      letter-spacing: -0.025em;
+    }
+
+    .install-box p {
+      margin: 0 0 22px;
+      color: var(--ink-muted);
+      max-width: 48ch;
+    }
+
+    .cmd-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .cmd-label {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+    }
+
+    .cmd-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.83rem;
+      overflow-x: auto;
+    }
+
+    .copy-btn {
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 0.78rem;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--border-strong);
+    }
+
+    .alt-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    .alt-links a {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .alt-links a:hover {
+      color: var(--ink);
+    }
+
+    /* Footer */
+    footer.site-footer {
+      padding: 32px 0 44px;
+      font-size: 0.86rem;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .hero-grid,
+      .showcase-panel,
+      .install-box {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 44px 0 52px;
+      }
+
+      section.band {
+        padding: 52px 0;
+      }
+
+      .fact-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links {
+        display: none;
+      }
+
+      .app-body {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        text-align: center;
+      }
+
+      .state-switcher {
+        justify-content: center;
+      }
+
+      .app-vitals {
+        grid-template-columns: 1fr;
+      }
+
+      .vital-cell {
+        border-right: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      }
+
+      .vital-cell:last-child {
+        border-bottom: 0;
+      }
+
+      .showcase-panel,
+      .install-box {
+        padding: 20px;
+      }
+    }
+  </style>
 </head>
-<body style="background:#161817;color:#eef1ef;font-family:system-ui,sans-serif;padding:40px;text-align:center;">
-  <p>Перенаправлення на <a href="./translate/" style="color:#3bb28d;">Pebble Translate Studio</a>…</p>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <img src="./assets/pebble-logo.svg" alt="" />
+        <span>Pebble</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Основна навігація">
+        <a href="#features" data-i18n="nav_features">Можливості</a>
+        <a href="#why" data-i18n="nav_why">Чому Pebble</a>
+        <a href="#download" data-i18n="nav_download">Встановлення</a>
+        <a href="./translate/" data-i18n="nav_translate">Перекласти</a>
+      </nav>
+
+      <div class="nav-right">
+        <button id="lang-toggle" class="lang-btn" onclick="toggleLang()" aria-label="Змінити мову">EN</button>
+        <a class="btn-primary" style="padding: 8px 14px; font-size: 0.86rem;"
+          href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-linux_0.7.0_amd64.deb"
+          data-i18n="nav_cta">Завантажити</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 data-i18n="hero_title">Linux, яким зручно користуватися без терміналу</h1>
+          <p class="lead" data-i18n="hero_lead">
+            Pebble збирає щоденні справи в одному легкому вікні: встановлення програм, перевірку сумісності, стиснення файлів, флешки, діагностику та точки відновлення.
+          </p>
+          <div class="hero-actions">
+            <a id="hero-deb-btn" class="btn-primary"
+              href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-linux_0.7.0_amd64.deb"
+              data-i18n="hero_download">Завантажити .deb (591 КБ)</a>
+            <a class="btn-secondary" href="https://github.com/smokedevv/pebble" target="_blank" rel="noopener"
+              data-i18n="hero_github">Код на GitHub</a>
+          </div>
+          <div class="hero-meta" data-i18n="hero_meta">
+            Версія 0.7.0 «Смарагд» для Ubuntu, Linux Mint, Debian та Pop!_OS. Написано на Rust і GTK4, відкритий код MIT.
+          </div>
+        </div>
+
+        <!-- Interactive Pebble Window Preview -->
+        <div class="app-frame" aria-label="Інтерактивний перегляд вікна Pebble">
+          <div class="app-titlebar">
+            <span data-i18n="win_title">Pebble 0.7.0 «Смарагд»</span>
+            <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          </div>
+
+          <div class="app-body">
+            <div id="hero-monolith" class="monolith-tile">
+              <img src="./assets/monolith-base.webp" alt="Моноліт стану системи Pebble" />
+              <div class="monolith-emis-wrap">
+                <img class="monolith-emis is-active" data-state="healthy" src="./assets/emis-healthy.webp" alt="" />
+                <img class="monolith-emis" data-state="warning" src="./assets/emis-warning.webp" alt="" />
+                <img class="monolith-emis" data-state="issue" src="./assets/emis-issue.webp" alt="" />
+              </div>
+              <div class="monolith-vignette"></div>
+            </div>
+
+            <div class="app-panel">
+              <div id="demo-pill" class="app-status-pill">
+                <span id="demo-dot" class="app-status-dot"></span>
+                <span id="demo-pill-text">5 із 5 перевірок пройдено</span>
+              </div>
+              <h2 id="demo-title">Система працює стабільно</h2>
+              <p id="demo-desc">Мережа, звук, відеодрайвер, диск і пакети в порядку. Можна оновити систему або зберегти точку відновлення.</p>
+
+              <div class="state-switcher" role="group" aria-label="Перевірити стан моноліту">
+                <button class="state-btn" data-demo="healthy" onclick="setDemoState('healthy')" data-i18n="st_healthy">Стабільно</button>
+                <button class="state-btn" data-demo="warning" onclick="setDemoState('warning')" data-i18n="st_warning">Є поради</button>
+                <button class="state-btn" data-demo="issue" onclick="setDemoState('issue')" data-i18n="st_issue">Проблема</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-vitals">
+            <div class="vital-cell">
+              <div class="vital-label" data-i18n="v_sys">Система</div>
+              <div class="vital-value">Ubuntu 26.04 LTS</div>
+            </div>
+            <div class="vital-cell">
+              <div class="vital-label" data-i18n="v_ram">Пам'ять</div>
+              <div class="vital-value">4.9 / 14.4 ГБ</div>
+            </div>
+            <div class="vital-cell">
+              <div class="vital-label" data-i18n="v_disk">Вільний диск</div>
+              <div class="vital-value">388.9 ГБ</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-Tab Everyday Features Showcase -->
+    <section id="features" class="band">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="feat_head">Усе, що зазвичай шукають у Google після переходу на Linux</h2>
+          <p data-i18n="feat_sub">Без десятків окремих утиліт і команд у консолі. Оберіть сценарій, щоб побачити, як це працює в Pebble.</p>
+        </div>
+
+        <div class="tabs-bar" role="tablist" aria-label="Можливості Pebble">
+          <button class="tab-btn" role="tab" aria-selected="true" onclick="selectTab('apps', this)" data-i18n="tab_apps">Програми й автозапуск</button>
+          <button class="tab-btn" role="tab" aria-selected="false" onclick="selectTab('files', this)" data-i18n="tab_files">Файли і стиснення</button>
+          <button class="tab-btn" role="tab" aria-selected="false" onclick="selectTab('compat', this)" data-i18n="tab_compat">Сумісність і Office</button>
+          <button class="tab-btn" role="tab" aria-selected="false" onclick="selectTab('doctor', this)" data-i18n="tab_doctor">Лікар, флешки і бекап</button>
+        </div>
+
+        <div id="showcase-panel" class="showcase-panel" role="tabpanel"></div>
+      </div>
+    </section>
+
+    <!-- Why Pebble (Editorial Facts) -->
+    <section id="why" class="band">
+      <div class="container">
+        <div class="section-head">
+          <h2 data-i18n="why_head">Чому Pebble не гальмує і не заважає</h2>
+          <p data-i18n="why_sub">Створений як справжня нативна програма для робочого столу Linux, а не важка веб-обгортка.</p>
+        </div>
+
+        <dl class="facts-rows">
+          <div class="fact-row">
+            <dt data-i18n="f1_t">591 КБ замість 250 МБ</dt>
+            <dd data-i18n="f1_d">Написаний на чистому Rust із нативним інтерфейсом GTK4 та Libadwaita. Запускається миттєво, виглядає рідним у GNOME й Ubuntu та майже не споживає оперативної пам'яті.</dd>
+          </div>
+          <div class="fact-row">
+            <dt data-i18n="f2_t">100% локально і прозоро</dt>
+            <dd data-i18n="f2_d">Конвертація фото, стиснення відео, очищення GPS-метаданих та об'єднання PDF відбуваються прямо на вашому комп'ютері. Відкритий код під ліцензією MIT, жодної телеметрії чи реклами.</dd>
+          </div>
+          <div class="fact-row">
+            <dt data-i18n="f3_t">7 мов із коробки та спільнота на Crowdin</dt>
+            <dd data-i18n="f3_d">Українська, English, Polski, Deutsch, Français, Español, Slovenčina — нові переклади підтягуються прямо в програмі однією кнопкою без перевстановлення.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Download & Install -->
+    <section id="download" class="band" style="border-bottom: 0;">
+      <div class="container">
+        <div class="install-box">
+          <div>
+            <h2 data-i18n="dl_head">Спробуйте Pebble на своєму Linux</h2>
+            <p data-i18n="dl_sub">
+              Завантажте пакет .deb для Ubuntu, Linux Mint, Debian або Pop!_OS. Після встановлення Pebble сам перевірятиме оновлення і зможе оновлюватися в один клік.
+            </p>
+            <div class="hero-actions" style="margin-bottom: 14px;">
+              <a id="footer-deb-btn" class="btn-primary"
+                href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-linux_0.7.0_amd64.deb"
+                data-i18n="dl_btn">Завантажити pebble-linux 0.7.0 (.deb)</a>
+            </div>
+            <div class="alt-links">
+              <a href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-0.7.0-linux-x86_64.tar.gz" data-i18n="dl_tar">Архів .tar.gz для інших дистрибутивів</a>
+              <a href="https://github.com/smokedevv/pebble/releases" target="_blank" rel="noopener" data-i18n="dl_all">Усі релізи на GitHub</a>
+            </div>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-label" data-i18n="cmd_hint">Якщо встановлюєте через термінал після завантаження:</div>
+            <div class="cmd-line">
+              <code id="apt-cmd">sudo apt install ~/Завантажене/pebble-linux_0.7.0_amd64.deb</code>
+              <button id="copy-cmd-btn" class="copy-btn" onclick="copyInstallCmd()" data-i18n="copy_btn">Скопіювати</button>
+            </div>
+            <div class="cmd-label" data-i18n="cmd_note">
+              Потрібні GTK4 та Libadwaita (уже є в Ubuntu 22.04+, Linux Mint 21+, Debian 12+).
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>Pebble 0.7.0 «Смарагд» — MIT License</div>
+      <div class="footer-links">
+        <a href="https://github.com/smokedevv/pebble" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/smokedevv/pebble/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://crowdin.com/project/pebble" target="_blank" rel="noopener">Crowdin</a>
+        <a href="./translate/" data-i18n="foot_studio">Веб-студія перекладу</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const I18N = {
+      uk: {
+        nav_features: 'Можливості',
+        nav_why: 'Чому Pebble',
+        nav_download: 'Встановлення',
+        nav_translate: 'Перекласти',
+        nav_cta: 'Завантажити',
+        hero_title: 'Linux, яким зручно користуватися без терміналу',
+        hero_lead: 'Pebble збирає щоденні справи в одному легкому вікні: встановлення програм, перевірку сумісності, стиснення файлів, флешки, діагностику та точки відновлення.',
+        hero_download: 'Завантажити .deb (591 КБ)',
+        hero_github: 'Код на GitHub',
+        hero_meta: 'Версія 0.7.0 «Смарагд» для Ubuntu, Linux Mint, Debian та Pop!_OS. Написано на Rust і GTK4, відкритий код MIT.',
+        win_title: 'Pebble 0.7.0 «Смарагд»',
+        st_healthy: 'Стабільно',
+        st_warning: 'Є поради',
+        st_issue: 'Проблема',
+        v_sys: 'Система',
+        v_ram: "Пам'ять",
+        v_disk: 'Вільний диск',
+        feat_head: 'Усе, що зазвичай шукають у Google після переходу на Linux',
+        feat_sub: 'Без десятків окремих утиліт і команд у консолі. Оберіть сценарій, щоб побачити, як це працює в Pebble.',
+        tab_apps: 'Програми й автозапуск',
+        tab_files: 'Файли і стиснення',
+        tab_compat: 'Сумісність і Office',
+        tab_doctor: 'Лікар, флешки і бекап',
+        why_head: 'Чому Pebble не гальмує і не заважає',
+        why_sub: 'Створений як справжня нативна програма для робочого столу Linux, а не важка веб-обгортка.',
+        f1_t: '591 КБ замість 250 МБ',
+        f1_d: "Написаний на чистому Rust із нативним інтерфейсом GTK4 та Libadwaita. Запускається миттєво, виглядає рідним у GNOME й Ubuntu та майже не споживає оперативної пам'яті.",
+        f2_t: '100% локально і прозоро',
+        f2_d: "Конвертація фото, стиснення відео, очищення GPS-метаданих та об'єднання PDF відбуваються прямо на вашому комп'ютері. Відкритий код під ліцензією MIT, жодної телеметрії чи реклами.",
+        f3_t: '7 мов із коробки та спільнота на Crowdin',
+        f3_d: 'Українська, English, Polski, Deutsch, Français, Español, Slovenčina — нові переклади підтягуються прямо в програмі однією кнопкою без перевстановлення.',
+        dl_head: 'Спробуйте Pebble на своєму Linux',
+        dl_sub: 'Завантажте пакет .deb для Ubuntu, Linux Mint, Debian або Pop!_OS. Після встановлення Pebble сам перевірятиме оновлення і зможе оновлюватися в один клік.',
+        dl_btn: 'Завантажити pebble-linux 0.7.0 (.deb)',
+        dl_tar: 'Архів .tar.gz для інших дистрибутивів',
+        dl_all: 'Усі релізи на GitHub',
+        cmd_hint: 'Якщо встановлюєте через термінал після завантаження:',
+        cmd_note: 'Потрібні GTK4 та Libadwaita (уже є в Ubuntu 22.04+, Linux Mint 21+, Debian 12+).',
+        copy_btn: 'Скопіювати',
+        copied_btn: 'Скопійовано',
+        foot_studio: 'Веб-студія перекладу'
+      },
+      en: {
+        nav_features: 'Features',
+        nav_why: 'Why Pebble',
+        nav_download: 'Install',
+        nav_translate: 'Translate',
+        nav_cta: 'Download',
+        hero_title: 'Everyday Linux without touching the terminal',
+        hero_lead: 'Pebble brings daily essentials into one fast native window: app installation, Windows compatibility lookup, local file compression, USB drives, diagnostics, and restore points.',
+        hero_download: 'Download .deb (591 KB)',
+        hero_github: 'Source on GitHub',
+        hero_meta: 'Version 0.7.0 Emerald for Ubuntu, Linux Mint, Debian, and Pop!_OS. Built in Rust and GTK4, MIT open source.',
+        win_title: 'Pebble 0.7.0 Emerald',
+        st_healthy: 'Healthy',
+        st_warning: 'Tips',
+        st_issue: 'Issue',
+        v_sys: 'System',
+        v_ram: 'Memory',
+        v_disk: 'Free disk',
+        feat_head: 'Everything new Linux users usually have to Google',
+        feat_sub: 'No hunting for terminal commands or juggling ten utilities. Pick a workflow to see how Pebble handles it.',
+        tab_apps: 'Apps & startup',
+        tab_files: 'Files & compression',
+        tab_compat: 'Compatibility & Office',
+        tab_doctor: 'Doctor, USB & backup',
+        why_head: 'Built to stay fast and out of your way',
+        why_sub: 'A real native Linux desktop app instead of a bloated browser wrapper.',
+        f1_t: '591 KB instead of 250 MB',
+        f1_d: 'Written in Rust with native GTK4 and Libadwaita widgets. Launches instantly, blends right into GNOME and Ubuntu, and uses minimal RAM.',
+        f2_t: '100% local and transparent',
+        f2_d: 'Photo conversion, video compression, GPS stripping, and PDF merging run directly on your machine. MIT open source, zero telemetry, zero ads.',
+        f3_t: '7 languages ready on Crowdin',
+        f3_d: 'Ukrainian, English, Polish, German, French, Spanish, and Slovak — pull newly contributed translations inside the app in one click.',
+        dl_head: 'Try Pebble on your Linux desktop',
+        dl_sub: 'Download the .deb package for Ubuntu, Linux Mint, Debian, or Pop!_OS. Once installed, Pebble checks for updates and upgrades itself in one click.',
+        dl_btn: 'Download pebble-linux 0.7.0 (.deb)',
+        dl_tar: 'Download .tar.gz for other distros',
+        dl_all: 'All releases on GitHub',
+        cmd_hint: 'Or install via terminal after downloading:',
+        cmd_note: 'Requires GTK4 and Libadwaita (preinstalled on Ubuntu 22.04+, Linux Mint 21+, Debian 12+).',
+        copy_btn: 'Copy',
+        copied_btn: 'Copied',
+        foot_studio: 'Web Translate Studio'
+      }
+    };
+
+    const DEMO_STATES = {
+      healthy: {
+        uk: { pill: '5 із 5 перевірок пройдено', title: 'Система працює стабільно', desc: 'Мережа, звук, відеодрайвер, диск і пакети в порядку. Можна оновити систему або зберегти точку відновлення.' },
+        en: { pill: '5 of 5 checks passed', title: 'System is running smoothly', desc: 'Network, audio, GPU driver, disk, and packages passed with no issues. Ready to update or save a restore point.' },
+        bg: 'rgba(46, 158, 123, 0.16)', fg: '#4ed9a6', hex: '#2e9e7b', dur: '4.8s'
+      },
+      warning: {
+        uk: { pill: 'Є 1 порада для системи', title: 'Варто звернути увагу', desc: 'Накопичився кеш інсталяторів або залишкові пакети. Відкрийте «Лікар і Прибирання», щоб почистити в один клік.' },
+        en: { pill: '1 tip available', title: 'A few recommendations', desc: 'Package cache or leftover dependencies can be cleaned safely in one click inside Doctor & Cleaner.' },
+        bg: 'rgba(212, 135, 42, 0.18)', fg: '#f0ae54', hex: '#d4872a', dur: '3.2s'
+      },
+      issue: {
+        uk: { pill: 'Знайдено проблему (звук / пакети)', title: 'Потрібне швидке виправлення', desc: 'Збій аудіосервера або обірване оновлення пакетів — Pebble виправить це однією кнопкою без терміналу.' },
+        en: { pill: 'Issue detected (audio / packages)', title: 'Quick fix recommended', desc: 'Audio service stalled or interrupted package update detected — Pebble repairs it safely in one click.' },
+        bg: 'rgba(207, 74, 68, 0.18)', fg: '#f27872', hex: '#cf4a44', dur: '2.2s'
+      }
+    };
+
+    const TABS = {
+      apps: {
+        uk: {
+          title: 'Програми без терміналу і контроль автозапуску',
+          desc: 'Перетягніть будь-який .deb, .rpm, .AppImage або .flatpakref прямо у вікно — Pebble встановить його й додасть у меню. А у вбудованому каталозі 29 програм із реальними статусами для Flatpak, Snap і APT.',
+          points: [
+            'Готові набори програм (Офіс, Ігри, Творчість, Розробка) із вибором галочками',
+            'Менеджер автозапуску (~/.config/autostart) — вимикайте зайве або додавайте потрібне',
+            'Кольорові іконки з системи та Flathub, розумні кнопки «Оновити» й «Актуально»'
+          ],
+          rows: [
+            ['Telegram Desktop', 'Встановлено (Snap)', 'Актуально', false],
+            ['Firefox', 'Доступне оновлення (APT)', 'Оновити', false],
+            ['ONLYOFFICE + шрифти Word', 'Набір «Офіс і навчання»', 'Встановити', true],
+            ['Discord · Автозапуск', 'Запускається при вході в ПК', 'Увімкнено', false]
+          ]
+        },
+        en: {
+          title: 'Zero-terminal installs and startup control',
+          desc: 'Drop any .deb, .rpm, .AppImage, or .flatpakref straight into Pebble to install it cleanly. Browse 29 curated apps with live Flatpak, Snap, and APT detection.',
+          points: [
+            'Curated App Packs (Office, Gaming, Creativity, Dev) with checkboxes',
+            'Startup Applications manager (~/.config/autostart) with instant toggles',
+            'Real full-color desktop and Flathub icons with Update / Up to date states'
+          ],
+          rows: [
+            ['Telegram Desktop', 'Installed (Snap)', 'Up to date', false],
+            ['Firefox', 'Update available (APT)', 'Update', false],
+            ['ONLYOFFICE + Office fonts', 'Office & Study pack', 'Install', true],
+            ['Discord · Startup', 'Launches at desktop login', 'Enabled', false]
+          ]
+        }
+      },
+      files: {
+        uk: {
+          title: 'Конвертер і стиснення файлів без сайтів із рекламою',
+          desc: 'Більше не треба завантажувати особисті фото, скани паспортів чи відео на сторонні онлайн-конвертери. Усе працює офлайн на вашому компʼютері.',
+          points: [
+            'Конвертація Фото (.heic, .webp, .png, .jpg), Відео (.mp4, .gif, витягти .mp3), Аудіо та Документів',
+            'Стиснення відео під ліміт Discord (10 МБ) і Telegram (25 МБ) в один клік',
+            'Стиснення PDF-сканів, обʼєднання кількох PDF та видалення GPS/EXIF із фото'
+          ],
+          rows: [
+            ['Стиснути відео під ліміт', 'Автопідбір бітрейту через ffmpeg', 'Discord 10 МБ', false],
+            ['Стиснути PDF-документ', 'Зменшує важкі скани для пошти й сайтів', 'Ghostscript', true],
+            ['Прибрати GPS із фото', 'Чиста копія без координат і камери', 'Офлайн', false],
+            ['Конвертер .heic → .jpg', 'Просто перетягніть файл у вікно', 'Локально', true]
+          ]
+        },
+        en: {
+          title: 'Convert and compress files without ad-filled websites',
+          desc: 'Never upload private photos, PDF scans, or clips to sketchy converter sites again. Every tool runs 100% locally.',
+          points: [
+            'Convert Photos (.heic, .webp, .png, .jpg), Video (.mp4, .gif, extract .mp3), Audio, and Documents',
+            'Shrink videos to fit Discord (10 MB) or Telegram (25 MB) automatically',
+            'Compress PDF scans, merge multiple PDFs, and strip GPS/EXIF metadata'
+          ],
+          rows: [
+            ['Compress video to limit', 'Automatic bitrate targeting via ffmpeg', 'Discord 10 MB', false],
+            ['Compress PDF scan', 'Shrinks heavy PDFs for email and forms', 'Ghostscript', true],
+            ['Strip photo GPS & EXIF', 'Clean copy without location or camera', 'Offline', false],
+            ['Convert .heic to .jpg', 'Drag and drop directly into Pebble', 'Local', true]
+          ]
+        }
+      },
+      compat: {
+        uk: {
+          title: 'Перевірка «Чи піде на Linux?» і вебдодатки в один клік',
+          desc: 'Введіть назву звичної Windows-програми чи гри — Pebble покаже, чи є нативна версія, рейтинг ProtonDB і найкращу заміну, та збереже історію перевірок.',
+          points: [
+            'Вбудована база ~50 популярних програм та ігор + живий пошук у Flathub і ProtonDB',
+            'Кнопка «Додати як програму» перетворює Word Online, Excel, Figma чи Photopea на окреме вікно в меню',
+            'Встановлення сумісних шрифтів Office (Carlito / Liberation), щоб .docx не зʼїжджали'
+          ],
+          rows: [
+            ['Microsoft Word / Excel', 'ONLYOFFICE + Word Online як окрема програма', 'Працює', false],
+            ['Cyberpunk 2077', 'Steam + ProtonDB рейтинг перевірено онлайн', 'Gold', false],
+            ['Figma / Notion / Photopea', 'Створення ярлика без панелей браузера', 'Як програма', true],
+            ['Історія перевірок', 'Усі перевірені програми завжди під рукою', 'Збережено', true]
+          ]
+        },
+        en: {
+          title: 'Instant Linux compatibility lookup and one-click Web Apps',
+          desc: 'Search any familiar Windows app or game to see native Linux support, live ProtonDB ratings, or the closest alternative — with persistent lookup history.',
+          points: [
+            'Built-in database of ~50 popular apps & games plus live Flathub and ProtonDB search',
+            'Add Word Online, Excel, Figma, or Photopea as standalone desktop app windows',
+            'One-click Office-compatible fonts (Carlito & Liberation) so .docx layouts match'
+          ],
+          rows: [
+            ['Microsoft Word / Excel', 'ONLYOFFICE + Word Online standalone window', 'Supported', false],
+            ['Cyberpunk 2077', 'Live Steam + ProtonDB compatibility rating', 'Gold', false],
+            ['Figma / Notion / Photopea', 'Dedicated window without browser bars', 'Add as App', true],
+            ['Lookup history', 'Previously checked apps saved automatically', 'Saved', true]
+          ]
+        }
+      },
+      doctor: {
+        uk: {
+          title: 'Діагностика, тест звуку, флешки й безпечний відкат',
+          desc: 'Коли зник звук, заповнився диск або треба відформатувати флешку під Windows чи телевізор — усе вирішується зрозумілими кнопками.',
+          points: [
+            'Тест динаміків (лівий/правий) та 3-секундний тест мікрофона з прослуховуванням перед дзвінком',
+            'Перекладач страшних помилок Linux людською мовою + анонімний «Звіт для допомоги»',
+            'Безпечне витягання флешок (udisksctl) і форматування в exFAT / FAT32 із підтвердженням',
+            'Топ-10 великих файлів, очищення кешу/залишків APT+Flatpak та точки відновлення Timeshift/Snapper'
+          ],
+          rows: [
+            ['Динаміки і мікрофон', 'Стерео-тест або 3с запис із відтворенням', 'Перевірити', false],
+            ['SanDisk USB 32 ГБ', 'Відкрити, витягти або exFAT / FAT32', 'Безпечно', false],
+            ['Залишки APT + Flatpak', 'Непотрібні бібліотеки від видалених програм', 'Очистити', true],
+            ['Timeshift / Snapper', 'Точка відновлення перед оновленням системи', 'Активно', false]
+          ]
+        },
+        en: {
+          title: 'Diagnostics, audio test, USB drives, and safe rollbacks',
+          desc: 'When audio stops, disk fills up, or you need to format a USB stick for Windows or a TV — clear buttons replace guesswork.',
+          points: [
+            'Stereo speaker test and 3-second microphone loopback test before calls',
+            'Plain-language Linux Error Translator plus one-click anonymized Support Passport',
+            'Safe USB eject (udisksctl) and confirmed exFAT / FAT32 formatting',
+            'Top 10 large files finder, APT + Flatpak leftover cleanup, and Timeshift / Snapper snapshots'
+          ],
+          rows: [
+            ['Speakers & microphone', 'Stereo test or 3s voice loopback check', 'Test now', false],
+            ['SanDisk USB 32 GB', 'Open, safe eject, or format exFAT / FAT32', 'Ready', false],
+            ['APT + Flatpak leftovers', 'Unused dependencies from removed apps', 'Clean', true],
+            ['Timeshift / Snapper', 'Restore point before major system updates', 'Active', false]
+          ]
+        }
+      }
+    };
+
+    let lang = 'uk';
+    let demoState = 'healthy';
+    let activeTab = 'apps';
+
+    function setDemoState(key) {
+      demoState = key;
+      const st = DEMO_STATES[key];
+      const copy = st[lang];
+
+      const tile = document.getElementById('hero-monolith');
+      tile.style.setProperty('--pulse-dur', st.dur);
+      tile.querySelectorAll('.monolith-emis').forEach(el => {
+        el.classList.toggle('is-active', el.dataset.state === key);
+      });
+
+      const pill = document.getElementById('demo-pill');
+      pill.style.backgroundColor = st.bg;
+      pill.style.color = st.fg;
+      document.getElementById('demo-dot').style.backgroundColor = st.hex;
+      document.getElementById('demo-pill-text').textContent = copy.pill;
+      document.getElementById('demo-title').textContent = copy.title;
+      document.getElementById('demo-desc').textContent = copy.desc;
+
+      document.querySelectorAll('.state-btn').forEach(btn => {
+        const on = btn.dataset.demo === key;
+        btn.style.backgroundColor = on ? st.bg : 'transparent';
+        btn.style.borderColor = on ? st.hex : 'var(--border)';
+        btn.style.color = on ? st.fg : 'var(--ink-muted)';
+      });
+    }
+
+    function renderTab(key) {
+      activeTab = key;
+      const t = TABS[key][lang];
+      const panel = document.getElementById('showcase-panel');
+
+      const pointsHtml = t.points.map(p => `<li><span>${p}</span></li>`).join('');
+      const rowsHtml = t.rows.map(([title, sub, tag, isNeutral]) => `
+        <div class="mock-row">
+          <div>
+            <span class="mock-row-title">${title}</span>
+            <span class="mock-row-sub">${sub}</span>
+          </div>
+          <span class="mock-tag ${isNeutral ? 'neutral' : ''}">${tag}</span>
+        </div>
+      `).join('');
+
+      panel.innerHTML = `
+        <div class="showcase-copy">
+          <h3>${t.title}</h3>
+          <p>${t.desc}</p>
+          <ul class="showcase-list">${pointsHtml}</ul>
+        </div>
+        <div class="showcase-preview">${rowsHtml}</div>
+      `;
+    }
+
+    function selectTab(key, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', 'false'));
+      btn.setAttribute('aria-selected', 'true');
+      renderTab(key);
+    }
+
+    function toggleLang() {
+      lang = lang === 'uk' ? 'en' : 'uk';
+      document.documentElement.lang = lang;
+      document.getElementById('lang-toggle').textContent = lang === 'uk' ? 'EN' : 'UA';
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (I18N[lang][k]) el.textContent = I18N[lang][k];
+      });
+      document.getElementById('apt-cmd').textContent = lang === 'uk'
+        ? 'sudo apt install ~/Завантажене/pebble-linux_0.7.0_amd64.deb'
+        : 'sudo apt install ~/Downloads/pebble-linux_0.7.0_amd64.deb';
+      setDemoState(demoState);
+      renderTab(activeTab);
+    }
+
+    function copyInstallCmd() {
+      const cmd = document.getElementById('apt-cmd').textContent;
+      navigator.clipboard.writeText(cmd).then(() => {
+        const btn = document.getElementById('copy-cmd-btn');
+        btn.textContent = I18N[lang].copied_btn;
+        setTimeout(() => { btn.textContent = I18N[lang].copy_btn; }, 1800);
+      });
+    }
+
+    setDemoState('healthy');
+    renderTab('apps');
+  </script>
 </body>
 </html>

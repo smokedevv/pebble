@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="pebble-base" x1="20%" y1="12%" x2="82%" y2="88%">
+      <stop offset="0%" stop-color="#3BB28D"/>
+      <stop offset="55%" stop-color="#2E9E7B"/>
+      <stop offset="100%" stop-color="#21785D"/>
+    </linearGradient>
+    <linearGradient id="pebble-highlight" x1="25%" y1="5%" x2="65%" y2="55%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft-shadow" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#1A3A30" flood-opacity="0.24"/>
+    </filter>
+  </defs>
+
+  <!-- Smooth organic river pebble silhouette -->
+  <path
+    d="M66 14
+       C94 14, 114 34, 114 63
+       C114 93, 95 113, 62 114
+       C32 115, 14 96, 14 67
+       C14 37, 36 14, 66 14 Z"
+    fill="url(#pebble-base)"
+    filter="url(#soft-shadow)"
+  />
+
+  <!-- Subtle tactile top sheen -->
+  <path
+    d="M66 16
+       C91 16, 109 32, 111 56
+       C93 48, 72 46, 51 50
+       C34 53, 22 60, 17 68
+       C16 40, 37 16, 66 16 Z"
+    fill="url(#pebble-highlight)"
+  />
+
+  <!-- Inner subtle stone rim -->
+  <path
+    d="M66 15.5
+       C93 15.5, 112.5 35, 112.5 63
+       C112.5 92, 94 111.5, 62 112.5
+       C33 113.5, 15.5 95, 15.5 67
+       C15.5 38, 37 15.5, 66 15.5 Z"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-opacity="0.18"
+    stroke-width="2"
+  />
+
+  <!-- Soft rounded checkmark ("everything runs smoothly") -->
+  <path
+    d="M42 66.5 L57.5 82 L88 49"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="11"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
