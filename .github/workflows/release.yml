@@ -97,7 +97,7 @@ jobs:
           Depends: libgtk-4-1, libadwaita-1-0
           Maintainer: smokedevv <smokedevv@users.noreply.github.com>
           Homepage: https://github.com/smokedevv/pebble
-          Description: Легкий центр турботи про Linux без терміналу (Pebble)
+          Description: Lightweight Linux care center for everyday users (Pebble)
            Pebble makes everyday Linux usage effortless with a universal app
            installer, compatibility checker, local file converter, plain-language
            system doctor, safe disk cleaner, restore points, and privacy controls.
