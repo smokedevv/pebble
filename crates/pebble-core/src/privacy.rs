@@ -20,8 +20,25 @@ pub struct PrivacySummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UsbDrive {
     pub device_name: String,
+    pub partition_dev: Option<String>,
+    pub mount_point: Option<String>,
     pub model: String,
     pub size_human: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UsbFsType {
+    ExFat,
+    Fat32,
+}
+
+impl UsbFsType {
+    pub fn label(self) -> &'static str {
+        match self {
+            UsbFsType::ExFat => "exFAT",
+            UsbFsType::Fat32 => "FAT32",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -240,12 +257,13 @@ pub fn set_firewall_enabled(enabled: bool) -> Result<String> {
     })
 }
 
-/// List connected removable USB block devices from `/sys/block`.
+/// List connected removable USB block devices from `/sys/block` + `/proc/mounts`.
 pub fn list_usb_drives() -> Vec<UsbDrive> {
     let mut drives = Vec::new();
     let Ok(entries) = fs::read_dir("/sys/block") else {
         return drives;
     };
+    let mounts = fs::read_to_string("/proc/mounts").unwrap_or_default();
 
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -275,14 +293,121 @@ pub fn list_usb_drives() -> Vec<UsbDrive> {
             .trim()
             .to_string();
 
+        let (partition_dev, mount_point) = find_usb_mount(&name, &mounts);
+
         drives.push(UsbDrive {
             device_name: name,
+            partition_dev,
+            mount_point,
             model,
             size_human: format_bytes(sectors * 512),
         });
     }
 
     drives
+}
+
+pub(crate) fn find_usb_mount(dev_name: &str, mounts_text: &str) -> (Option<String>, Option<String>) {
+    let prefix = format!("/dev/{dev_name}");
+    for line in mounts_text.lines() {
+        let mut parts = line.split_whitespace();
+        let dev = parts.next().unwrap_or("");
+        let mnt = parts.next().unwrap_or("");
+        if dev == prefix || dev.starts_with(&prefix) {
+            let unescaped = mnt.replace("\\040", " ");
+            return (Some(dev.to_string()), Some(unescaped));
+        }
+    }
+    (None, None)
+}
+
+/// Open a mounted USB drive in the default file manager.
+pub fn open_usb_drive(mount_point: &str) -> Result<()> {
+    let _ = std::process::Command::new("xdg-open")
+        .arg(mount_point)
+        .spawn()?;
+    Ok(())
+}
+
+/// Safely unmount and power-off a removable USB drive using `udisksctl`.
+pub fn eject_usb_drive(device_name: &str, partition_dev: Option<&str>) -> Result<String> {
+    if !is_safe_block_name(device_name) {
+        return Err(PebbleError::InvalidInput("Некоректна назва пристрою".into()));
+    }
+    if !command_exists("udisksctl") {
+        return Err(PebbleError::CommandFailed(
+            "Для безпечного витягання потрібен udisks2 (udisksctl)".into(),
+        ));
+    }
+
+    if let Some(part) = partition_dev {
+        let _ = run_command("udisksctl", &["unmount", "-b", part]);
+    }
+    let dev_path = format!("/dev/{device_name}");
+    run_command("udisksctl", &["power-off", "-b", &dev_path])?;
+    Ok("Флешку безпечно витягнуто — можна від'єднувати".into())
+}
+
+/// Safely format a removable USB drive as exFAT or FAT32 (requires explicit user confirmation in UI).
+pub fn format_usb_drive(device_name: &str, fs_type: UsbFsType, label: &str) -> Result<String> {
+    if !is_safe_block_name(device_name) {
+        return Err(PebbleError::InvalidInput("Некоректна назва пристрою".into()));
+    }
+    let rem_path = format!("/sys/block/{device_name}/removable");
+    let removable = fs::read_to_string(&rem_path).unwrap_or_default();
+    if removable.trim() != "1" {
+        return Err(PebbleError::InvalidInput(
+            "Захист: форматувати дозволено лише знімні USB-накопичувачі".into(),
+        ));
+    }
+
+    let clean_label: String = label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(11)
+        .collect();
+    let final_label = if clean_label.is_empty() {
+        "PEBBLE_USB".to_string()
+    } else {
+        clean_label.to_uppercase()
+    };
+
+    let target_part = if Path::new(&format!("/dev/{device_name}1")).exists() {
+        format!("/dev/{device_name}1")
+    } else {
+        format!("/dev/{device_name}")
+    };
+
+    let mkfs_cmd = match fs_type {
+        UsbFsType::ExFat => {
+            if !command_exists("mkfs.exfat") {
+                return Err(PebbleError::CommandFailed(
+                    "Для форматування в exFAT потрібен пакет exfatprogs".into(),
+                ));
+            }
+            format!("umount /dev/{device_name}* 2>/dev/null || true; mkfs.exfat -n {final_label} {target_part}")
+        }
+        UsbFsType::Fat32 => {
+            if !command_exists("mkfs.vfat") {
+                return Err(PebbleError::CommandFailed(
+                    "Для форматування в FAT32 потрібен пакет dosfstools".into(),
+                ));
+            }
+            format!("umount /dev/{device_name}* 2>/dev/null || true; mkfs.vfat -F 32 -n {final_label} {target_part}")
+        }
+    };
+
+    run_privileged("sh", &["-c", &mkfs_cmd])?;
+    Ok(format!(
+        "Флешку відформатовано у {} ({final_label})",
+        fs_type.label()
+    ))
+}
+
+fn is_safe_block_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 16
+        && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]
@@ -293,5 +418,13 @@ mod tests {
     fn parses_flatpak_override_restrictions() {
         let sample = "[Context]\nshared=!network;\nfilesystems=!home;\ndevices=!all;\nsockets=!pulseaudio;\n";
         assert_eq!(parse_flatpak_overrides(sample), (false, false, false, false));
+    }
+
+    #[test]
+    fn finds_usb_mount_point_with_spaces() {
+        let mounts = "/dev/sdb1 /media/user/My\\040USB vfat rw 0 0\n";
+        let (part, mnt) = find_usb_mount("sdb", mounts);
+        assert_eq!(part.as_deref(), Some("/dev/sdb1"));
+        assert_eq!(mnt.as_deref(), Some("/media/user/My USB"));
     }
 }

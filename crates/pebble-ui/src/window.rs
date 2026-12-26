@@ -118,8 +118,19 @@ pub fn populate_window(
         sidebar_list.append(&gtk::ListBoxRow::builder().child(&row_box).build());
     }
 
+    let nav_sidebar = sidebar_list.clone();
+    let navigate_to: Rc<dyn Fn(&str)> = Rc::new(move |section_id: &str| {
+        if let Some(pos) = SECTIONS.iter().position(|s| s.id == section_id) {
+            if let Ok(idx) = i32::try_from(pos) {
+                if let Some(row) = nav_sidebar.row_at_index(idx) {
+                    nav_sidebar.select_row(Some(&row));
+                }
+            }
+        }
+    });
+
     stack.add_named(
-        &pages::home::build_page(window, &toast_overlay, &loc),
+        &pages::home::build_page(window, &toast_overlay, &loc, navigate_to),
         Some("home"),
     );
     stack.add_named(

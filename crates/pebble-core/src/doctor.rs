@@ -564,6 +564,62 @@ pub fn set_power_profile(profile: PowerProfile) -> Result<String> {
     Ok(format!("Режим живлення змінено на {}", profile.as_cli_str()))
 }
 
+/// Play a brief left/right stereo speaker test sound.
+pub fn test_speakers() -> Result<String> {
+    if command_exists("speaker-test") {
+        let _ = run_command("speaker-test", &["-t", "wav", "-c", "2", "-l", "1"]);
+        return Ok("Тест динаміків (лівий / правий) завершено".into());
+    }
+
+    let sample_sounds = [
+        "/usr/share/sounds/freedesktop/stereo/complete.oga",
+        "/usr/share/sounds/freedesktop/stereo/bell.oga",
+        "/usr/share/sounds/ubuntu/stereo/bell.ogg",
+    ];
+    for sound in sample_sounds {
+        if Path::new(sound).exists() {
+            if command_exists("pw-play") {
+                run_command("pw-play", &[sound])?;
+                return Ok("Тестовий сигнал відтворено".into());
+            }
+            if command_exists("paplay") {
+                run_command("paplay", &[sound])?;
+                return Ok("Тестовий сигнал відтворено".into());
+            }
+        }
+    }
+
+    Err(PebbleError::CommandFailed(
+        "Не знайдено утиліт для тесту звуку (speaker-test, pw-play або paplay)".into(),
+    ))
+}
+
+/// Record 3 seconds from the default microphone and play it right back so the user can verify voice clarity.
+pub fn test_microphone_loopback() -> Result<String> {
+    let tmp = "/tmp/pebble-mic-test.wav";
+    let _ = fs::remove_file(tmp);
+
+    if command_exists("arecord") && command_exists("aplay") {
+        run_command("arecord", &["-d", "3", "-f", "cd", "-q", tmp])?;
+        run_command("aplay", &["-q", tmp])?;
+        let _ = fs::remove_file(tmp);
+        return Ok("Тест мікрофона завершено (запис 3 сек + відтворення)".into());
+    }
+
+    if command_exists("pw-record") && command_exists("pw-play") {
+        let _ = run_command("timeout", &["3", "pw-record", tmp]);
+        if Path::new(tmp).exists() {
+            run_command("pw-play", &[tmp])?;
+            let _ = fs::remove_file(tmp);
+            return Ok("Тест мікрофона завершено (PipeWire)".into());
+        }
+    }
+
+    Err(PebbleError::CommandFailed(
+        "Для тесту мікрофона потрібен arecord/aplay (alsa-utils) або pw-record/pw-play".into(),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

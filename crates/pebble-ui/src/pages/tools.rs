@@ -318,6 +318,201 @@ pub fn build_page(
     everyday_group.add(&pdf_row);
 
     content.append(&everyday_group);
+
+    // 3. Local File Compressor for Messengers & Email (Video / PDF / Photo)
+    let compress_group = adw::PreferencesGroup::builder()
+        .title(loc.pick(
+            "Стиснення файлів для месенджерів і пошти",
+            "Compress Files for Messengers & Email",
+        ))
+        .description(loc.pick(
+            "Зменшуйте вагу відео, PDF-сканів і фото локально — без онлайн-сервісів",
+            "Shrink videos, PDF scans, and photos locally without online uploads",
+        ))
+        .build();
+
+    // 3a. Video -> Discord 10 MB / Telegram 25 MB
+    let vid_row = adw::ActionRow::builder()
+        .title(loc.pick("Стиснути відео під ліміт", "Compress Video to Size Limit"))
+        .subtitle(loc.pick(
+            "Автоматично підбирає бітрейт під Discord (10 МБ) або Telegram (25 МБ)",
+            "Automatically fits bitrate under Discord (10 MB) or Telegram (25 MB)",
+        ))
+        .build();
+    let vid_btns = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+
+    for (label, target) in [
+        ("Discord 10 МБ", tools::VideoCompressTarget::Discord10Mb),
+        ("Telegram 25 МБ", tools::VideoCompressTarget::Telegram25Mb),
+    ] {
+        let btn = gtk::Button::with_label(label);
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let row_c = vid_row.clone();
+        let loc_c = loc.clone();
+        btn.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::builder()
+                .title(loc_c.pick("Оберіть відео для стиснення", "Select video to compress"))
+                .build();
+            let ov = ov_c.clone();
+            let r = row_c.clone();
+            let l = loc_c.clone();
+            dialog.open(Some(&win_c), gtk::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        show_toast(&ov, l.pick("Стиснення відео (ffmpeg)…", "Compressing video…"));
+                        let ov2 = ov.clone();
+                        let r2 = r.clone();
+                        let l2 = l.clone();
+                        gtk::glib::MainContext::default().spawn_local(async move {
+                            let out = gtk::gio::spawn_blocking(move || {
+                                tools::compress_video_for_messenger(&path, target)
+                            })
+                            .await;
+                            match out {
+                                Ok(Ok(saved)) => {
+                                    let msg = format!(
+                                        "{}: {}",
+                                        l2.pick("Відео стиснуто", "Compressed video saved"),
+                                        saved.display()
+                                    );
+                                    r2.set_subtitle(&msg);
+                                    show_toast(&ov2, &msg);
+                                }
+                                Ok(Err(err)) => show_toast(&ov2, &format!("{err}")),
+                                Err(_) => {}
+                            }
+                        });
+                    }
+                }
+            });
+        });
+        vid_btns.append(&btn);
+    }
+    vid_row.add_suffix(&vid_btns);
+    compress_group.add(&vid_row);
+
+    // 3b. Compress PDF
+    let pdf_comp_row = adw::ActionRow::builder()
+        .title(loc.pick("Стиснути PDF-документ", "Compress PDF Document"))
+        .subtitle(loc.pick(
+            "Зменшує важкі скани для відправки поштою чи на сайти держпослуг",
+            "Reduces large PDF scans for email and web forms",
+        ))
+        .build();
+    let pdf_comp_btn = gtk::Button::builder()
+        .label(loc.pick("Стиснути PDF…", "Compress PDF…"))
+        .valign(gtk::Align::Center)
+        .build();
+    {
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let row_c = pdf_comp_row.clone();
+        let loc_c = loc.clone();
+        pdf_comp_btn.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::builder()
+                .title(loc_c.pick("Оберіть PDF для стиснення", "Select PDF to compress"))
+                .build();
+            let ov = ov_c.clone();
+            let r = row_c.clone();
+            let l = loc_c.clone();
+            dialog.open(Some(&win_c), gtk::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        show_toast(&ov, l.pick("Стиснення PDF…", "Compressing PDF…"));
+                        let ov2 = ov.clone();
+                        let r2 = r.clone();
+                        let l2 = l.clone();
+                        gtk::glib::MainContext::default().spawn_local(async move {
+                            let out = gtk::gio::spawn_blocking(move || {
+                                tools::compress_pdf(&path, tools::PdfQuality::Ebook)
+                            })
+                            .await;
+                            match out {
+                                Ok(Ok(saved)) => {
+                                    let msg = format!(
+                                        "{}: {}",
+                                        l2.pick("PDF стиснуто", "Compressed PDF saved"),
+                                        saved.display()
+                                    );
+                                    r2.set_subtitle(&msg);
+                                    show_toast(&ov2, &msg);
+                                }
+                                Ok(Err(err)) => show_toast(&ov2, &format!("{err}")),
+                                Err(_) => {}
+                            }
+                        });
+                    }
+                }
+            });
+        });
+    }
+    pdf_comp_row.add_suffix(&pdf_comp_btn);
+    compress_group.add(&pdf_comp_row);
+
+    // 3c. Compress Photo
+    let img_comp_row = adw::ActionRow::builder()
+        .title(loc.pick("Зменшити вагу фото", "Compress & Resize Photo"))
+        .subtitle(loc.pick(
+            "Оптимізує зображення до Full HD (1920px, якість 80%) у легкий .jpg",
+            "Optimizes image to Full HD (1920px, 80% quality) as lightweight .jpg",
+        ))
+        .build();
+    let img_comp_btn = gtk::Button::builder()
+        .label(loc.pick("Стиснути фото…", "Compress Photo…"))
+        .valign(gtk::Align::Center)
+        .build();
+    {
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let row_c = img_comp_row.clone();
+        let loc_c = loc.clone();
+        img_comp_btn.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::builder()
+                .title(loc_c.pick("Оберіть фото для стиснення", "Select photo to compress"))
+                .build();
+            let ov = ov_c.clone();
+            let r = row_c.clone();
+            let l = loc_c.clone();
+            dialog.open(Some(&win_c), gtk::gio::Cancellable::NONE, move |res| {
+                if let Ok(file) = res {
+                    if let Some(path) = file.path() {
+                        show_toast(&ov, l.pick("Стиснення фото…", "Compressing photo…"));
+                        let ov2 = ov.clone();
+                        let r2 = r.clone();
+                        let l2 = l.clone();
+                        gtk::glib::MainContext::default().spawn_local(async move {
+                            let out = gtk::gio::spawn_blocking(move || {
+                                tools::compress_image(&path, 80, 1920)
+                            })
+                            .await;
+                            match out {
+                                Ok(Ok(saved)) => {
+                                    let msg = format!(
+                                        "{}: {}",
+                                        l2.pick("Фото стиснуто", "Compressed photo saved"),
+                                        saved.display()
+                                    );
+                                    r2.set_subtitle(&msg);
+                                    show_toast(&ov2, &msg);
+                                }
+                                Ok(Err(err)) => show_toast(&ov2, &format!("{err}")),
+                                Err(_) => {}
+                            }
+                        });
+                    }
+                }
+            });
+        });
+    }
+    img_comp_row.add_suffix(&img_comp_btn);
+    compress_group.add(&img_comp_row);
+
+    content.append(&compress_group);
     scroll.upcast()
 }
 

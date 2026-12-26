@@ -53,6 +53,12 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.7.0" date="2026-12-26">
+      <description>
+        <p>Emerald release: redesigned Home screen with a breathing basalt monolith, Startup Applications manager, local Video/PDF/Photo compressor, USB eject &amp; exFAT/FAT32 formatter, speaker &amp; mic test, and leftover package cleaner.</p>
+        <p xml:lang="uk">Реліз «Смарагд»: редизайн Головної зі скульптурним монолітом, менеджер автозапуску програм, стиснення відео/PDF/фото, робота з флешками (витягти та exFAT/FAT32), тест динаміків і мікрофона та очищення залишкових пакетів.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-26">
       <description>
         <p>Opal release: Settings page with Light/Dark themes and 5 accent palettes, 4-category media/document converter, and 29 apps with real full-color icons.</p>

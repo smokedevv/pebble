@@ -158,6 +158,77 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, loc: &SharedLocale) -> gtk:
     }
     support_row.add_suffix(&support_btn);
     health_group.add(&support_row);
+
+    // Quick Speaker & Microphone Test before calls
+    let audio_test_row = adw::ActionRow::builder()
+        .title(loc.pick(
+            "Перевірка динаміків і мікрофона перед дзвінком",
+            "Speaker & Microphone Check Before Calls",
+        ))
+        .subtitle(loc.pick(
+            "Швидкий стерео-тест або запис голосу на 3 секунди з миттєвим відтворенням",
+            "Quick stereo speaker test or 3-second mic recording played right back",
+        ))
+        .build();
+    let audio_btns = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(6)
+        .valign(gtk::Align::Center)
+        .build();
+
+    let spk_btn = gtk::Button::with_label(loc.pick("Динаміки", "Speakers"));
+    {
+        let ov_a = toast_overlay.clone();
+        let loc_a = loc.clone();
+        spk_btn.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            show_toast(&ov_a, loc_a.pick("Відтворення тесту динаміків…", "Playing speaker test…"));
+            let b_c = b.clone();
+            let ov = ov_a.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let res = gtk::gio::spawn_blocking(doctor::test_speakers).await;
+                b_c.set_sensitive(true);
+                match res {
+                    Ok(Ok(msg)) => show_toast(&ov, &msg),
+                    Ok(Err(err)) => show_toast(&ov, &format!("{err}")),
+                    Err(_) => {}
+                }
+            });
+        });
+    }
+
+    let mic_btn = gtk::Button::with_label(loc.pick("Мікрофон (3с)", "Mic (3s)"));
+    {
+        let ov_m = toast_overlay.clone();
+        let loc_m = loc.clone();
+        mic_btn.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            show_toast(
+                &ov_m,
+                loc_m.pick(
+                    "Говоріть у мікрофон 3 секунди — зараз почуєте запис…",
+                    "Speak for 3 seconds — playback will start automatically…",
+                ),
+            );
+            let b_c = b.clone();
+            let ov = ov_m.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let res = gtk::gio::spawn_blocking(doctor::test_microphone_loopback).await;
+                b_c.set_sensitive(true);
+                match res {
+                    Ok(Ok(msg)) => show_toast(&ov, &msg),
+                    Ok(Err(err)) => show_toast(&ov, &format!("{err}")),
+                    Err(_) => {}
+                }
+            });
+        });
+    }
+
+    audio_btns.append(&spk_btn);
+    audio_btns.append(&mic_btn);
+    audio_test_row.add_suffix(&audio_btns);
+    health_group.add(&audio_test_row);
+
     content.append(&health_group);
 
     // 2. Offline Linux Error Translator card
@@ -388,6 +459,88 @@ pub fn build_page(toast_overlay: &adw::ToastOverlay, loc: &SharedLocale) -> gtk:
         row.add_suffix(&btn);
         clean_group.add(&row);
     }
+
+    // Leftover dependencies from removed APT packages & unused Flatpak runtimes
+    let orphan_row = adw::ActionRow::builder()
+        .title(loc.pick(
+            "Залишки від видалених програм (APT + Flatpak)",
+            "Leftovers from Removed Apps (APT + Flatpak)",
+        ))
+        .subtitle(loc.pick(
+            "Пошук непотрібних бібліотек і рантаймів…",
+            "Scanning unused libraries and runtimes…",
+        ))
+        .build();
+    let orphan_btn = gtk::Button::builder()
+        .label(loc.t("common.clean"))
+        .valign(gtk::Align::Center)
+        .sensitive(false)
+        .build();
+    orphan_row.add_suffix(&orphan_btn);
+    clean_group.add(&orphan_row);
+
+    {
+        let row_c = orphan_row.clone();
+        let btn_c = orphan_btn.clone();
+        let loc_c = loc.clone();
+        gtk::glib::MainContext::default().spawn_local(async move {
+            let summary = gtk::gio::spawn_blocking(cleaner::scan_orphan_packages).await;
+            if let Ok(s) = summary {
+                let total = s.apt_count + s.flatpak_unused_count;
+                if total == 0 {
+                    row_c.set_subtitle(loc_c.pick(
+                        "Залишкових пакетів не знайдено — система чиста",
+                        "No unused dependencies found — system is clean",
+                    ));
+                } else {
+                    let size_hint = if s.apt_bytes > 0 {
+                        format!(" (~{})", cleaner::format_bytes(s.apt_bytes))
+                    } else {
+                        String::new()
+                    };
+                    row_c.set_subtitle(&format!(
+                        "{}: {} APT, {} Flatpak{}",
+                        loc_c.pick("Можна безпечно прибрати", "Safe to remove"),
+                        s.apt_count,
+                        s.flatpak_unused_count,
+                        size_hint
+                    ));
+                    btn_c.set_sensitive(true);
+                }
+            }
+        });
+    }
+
+    {
+        let row_c = orphan_row.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        orphan_btn.connect_clicked(move |b| {
+            b.set_sensitive(false);
+            show_toast(
+                &ov_c,
+                loc_c.pick("Очищення залишкових пакетів…", "Cleaning unused packages…"),
+            );
+            let b_c = b.clone();
+            let r_c = row_c.clone();
+            let ov = ov_c.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let res = gtk::gio::spawn_blocking(cleaner::clean_orphan_packages).await;
+                match res {
+                    Ok(Ok(msg)) => {
+                        r_c.set_subtitle(&msg);
+                        show_toast(&ov, &msg);
+                    }
+                    Ok(Err(err)) => {
+                        b_c.set_sensitive(true);
+                        show_toast(&ov, &format!("{err}"));
+                    }
+                    Err(_) => b_c.set_sensitive(true),
+                }
+            });
+        });
+    }
+
     content.append(&clean_group);
 
     // 5. "What's using space?" — Top 10 Largest Files (async scan)

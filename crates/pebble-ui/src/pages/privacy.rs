@@ -248,36 +248,202 @@ pub fn build_page(
     }
     content.append(&perms_group);
 
-    // 4. Connected USB Drives
+    // 4. Connected USB Drives (Open, Safe Eject, Format exFAT/FAT32 with confirmation)
     let usb_group = adw::PreferencesGroup::builder()
         .title(loc.pick(
             "Підключені флешки та зовнішні диски",
             "Connected USB & External Drives",
         ))
+        .description(loc.pick(
+            "Відкривайте, безпечно витягуйте або очищайте флешки під Windows / ТБ (exFAT / FAT32)",
+            "Open, safely eject, or format flash drives for Windows / TV (exFAT / FAT32)",
+        ))
         .build();
 
-    let drives = privacy::list_usb_drives();
-    if drives.is_empty() {
-        usb_group.add(
-            &adw::ActionRow::builder()
-                .title(loc.pick("Флешок не знайдено", "No USB drives detected"))
-                .subtitle(loc.pick(
-                    "Підключіть USB-накопичувач, щоб побачити його тут",
-                    "Plug in a USB drive to see it here",
-                ))
-                .build(),
-        );
-    } else {
-        for drive in drives {
-            usb_group.add(
-                &adw::ActionRow::builder()
-                    .title(&drive.model)
-                    .subtitle(format!("/dev/{} · {}", drive.device_name, drive.size_human))
-                    .build(),
-            );
-        }
+    let usb_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+
+    let usb_refresh_btn = gtk::Button::builder()
+        .icon_name("view-refresh-symbolic")
+        .tooltip_text(loc.pick("Оновити список флешок", "Refresh USB drives"))
+        .css_classes(["flat"])
+        .build();
+    usb_group.set_header_suffix(Some(&usb_refresh_btn));
+
+    render_usb_drives(&usb_list, window, toast_overlay, loc);
+
+    {
+        let list_c = usb_list.clone();
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        usb_refresh_btn.connect_clicked(move |_| {
+            render_usb_drives(&list_c, &win_c, &ov_c, &loc_c);
+        });
     }
+
+    usb_group.add(&usb_list);
     content.append(&usb_group);
 
     scroll.upcast()
+}
+
+fn render_usb_drives(
+    usb_list: &gtk::ListBox,
+    window: &adw::ApplicationWindow,
+    toast_overlay: &adw::ToastOverlay,
+    loc: &SharedLocale,
+) {
+    while let Some(c) = usb_list.first_child() {
+        usb_list.remove(&c);
+    }
+
+    let drives = privacy::list_usb_drives();
+    if drives.is_empty() {
+        usb_list.append(
+            &adw::ActionRow::builder()
+                .title(loc.pick("Флешок не знайдено", "No USB drives detected"))
+                .subtitle(loc.pick(
+                    "Підключіть USB-накопичувач і натисніть «Оновити»",
+                    "Plug in a USB drive and click Refresh",
+                ))
+                .build(),
+        );
+        return;
+    }
+
+    for drive in drives {
+        let mount_hint = drive
+            .mount_point
+            .as_deref()
+            .map(|m| format!(" · {m}"))
+            .unwrap_or_default();
+        let row = adw::ActionRow::builder()
+            .title(&drive.model)
+            .subtitle(format!(
+                "/dev/{} · {}{}",
+                drive.device_name, drive.size_human, mount_hint
+            ))
+            .build();
+
+        let actions = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .build();
+
+        if let Some(mnt) = drive.mount_point.clone() {
+            let open_btn = gtk::Button::builder()
+                .icon_name("folder-open-symbolic")
+                .tooltip_text(loc.pick("Відкрити флешку", "Open drive"))
+                .css_classes(["flat"])
+                .build();
+            open_btn.connect_clicked(move |_| {
+                let _ = privacy::open_usb_drive(&mnt);
+            });
+            actions.append(&open_btn);
+        }
+
+        let eject_btn = gtk::Button::builder()
+            .label(loc.pick("Витягти", "Eject"))
+            .build();
+        {
+            let dev = drive.device_name.clone();
+            let part = drive.partition_dev.clone();
+            let ov = toast_overlay.clone();
+            let row_c = row.clone();
+            eject_btn.connect_clicked(move |b| {
+                b.set_sensitive(false);
+                let d = dev.clone();
+                let p = part.clone();
+                let ov2 = ov.clone();
+                let b2 = b.clone();
+                let r2 = row_c.clone();
+                gtk::glib::MainContext::default().spawn_local(async move {
+                    let res = gtk::gio::spawn_blocking(move || {
+                        privacy::eject_usb_drive(&d, p.as_deref())
+                    })
+                    .await;
+                    match res {
+                        Ok(Ok(msg)) => {
+                            r2.set_visible(false);
+                            show_toast(&ov2, &msg);
+                        }
+                        Ok(Err(err)) => {
+                            b2.set_sensitive(true);
+                            show_toast(&ov2, &format!("{err}"));
+                        }
+                        Err(_) => b2.set_sensitive(true),
+                    }
+                });
+            });
+        }
+        actions.append(&eject_btn);
+
+        let fmt_btn = gtk::Button::builder()
+            .label(loc.pick("Форматувати", "Format"))
+            .css_classes(["destructive-action"])
+            .build();
+        {
+            let dev = drive.device_name.clone();
+            let model = drive.model.clone();
+            let size = drive.size_human.clone();
+            let win_c = window.clone();
+            let ov_c = toast_overlay.clone();
+            let loc_c = loc.clone();
+            fmt_btn.connect_clicked(move |_| {
+                let alert = adw::AlertDialog::builder()
+                    .heading(loc_c.pick("Очистити флешку?", "Format USB drive?"))
+                    .body(format!(
+                        "{} «{model}» (/dev/{dev}, {size})? {}",
+                        loc_c.pick("Видалити всі файли на", "Erase all files on"),
+                        loc_c.pick(
+                            "exFAT підходить для великих файлів (>4 ГБ) на Windows/Linux/macOS, FAT32 — для старих телевізорів.",
+                            "exFAT supports large files (>4 GB) on Windows/Linux/macOS; FAT32 works on older TVs."
+                        )
+                    ))
+                    .build();
+                alert.add_response("cancel", loc_c.t("common.cancel"));
+                alert.add_response("exfat", "exFAT");
+                alert.add_response("fat32", "FAT32");
+                alert.set_response_appearance("exfat", adw::ResponseAppearance::Destructive);
+                alert.set_response_appearance("fat32", adw::ResponseAppearance::Destructive);
+                alert.set_default_response(Some("cancel"));
+                alert.set_close_response("cancel");
+
+                let d = dev.clone();
+                let ov = ov_c.clone();
+                let l = loc_c.clone();
+                alert.choose(Some(&win_c), gtk::gio::Cancellable::NONE, move |resp| {
+                    let fs_type = match resp.as_str() {
+                        "exfat" => Some(privacy::UsbFsType::ExFat),
+                        "fat32" => Some(privacy::UsbFsType::Fat32),
+                        _ => None,
+                    };
+                    if let Some(fs) = fs_type {
+                        show_toast(&ov, l.pick("Форматування флешки…", "Formatting USB drive…"));
+                        let d2 = d.clone();
+                        let ov2 = ov.clone();
+                        gtk::glib::MainContext::default().spawn_local(async move {
+                            let res = gtk::gio::spawn_blocking(move || {
+                                privacy::format_usb_drive(&d2, fs, "PEBBLE_USB")
+                            })
+                            .await;
+                            match res {
+                                Ok(Ok(msg)) => show_toast(&ov2, &msg),
+                                Ok(Err(err)) => show_toast(&ov2, &format!("{err}")),
+                                Err(_) => {}
+                            }
+                        });
+                    }
+                });
+            });
+        }
+        actions.append(&fmt_btn);
+
+        row.add_suffix(&actions);
+        usb_list.append(&row);
+    }
 }

@@ -4,6 +4,7 @@
 //! and reused from desktop UI, CLI, or background helpers.
 
 pub mod apps;
+pub mod autostart;
 pub mod caffeine;
 pub mod cleaner;
 pub mod compat;

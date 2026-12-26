@@ -6,8 +6,8 @@ use crate::{PebbleError, Result};
 use serde::Serialize;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const CURRENT_CODENAME_UK: &str = "Опал";
-pub const CURRENT_CODENAME_EN: &str = "Opal";
+pub const CURRENT_CODENAME_UK: &str = "Смарагд";
+pub const CURRENT_CODENAME_EN: &str = "Emerald";
 
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/smokedevv/pebble/releases/latest";
 
@@ -40,6 +40,28 @@ pub struct ChangelogEntry {
 /// Built-in structured changelog with named stone/mineral release codenames.
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
+        ChangelogEntry {
+            version: "0.7.0",
+            codename_uk: "Смарагд",
+            codename_en: "Emerald",
+            date: "2026-12-26",
+            title_uk: "Моноліт на Головній, автозапуск, стиснення файлів, флешки й тест звуку",
+            title_en: "Monolith Home Redesign, Startup Manager, File Compressor, USB Tools & Audio Test",
+            highlights_uk: &[
+                "Редизайн Головної зі скульптурним монолітом: м'яке смарагдове / бурштинове / багряне дихання в тріщинах залежно від стану системи, клік для миттєвої діагностики та збалансована 3-колонкова панель показників.",
+                "Менеджер автозапуску в «Програмах»: перемикайте або додавайте програми, які стартують разом із ПК (~/.config/autostart).",
+                "Стиснення файлів у «Файли і Конвертер»: стиснення відео під ліміт Discord (10 МБ) і Telegram (25 МБ), стиснення PDF-сканів та оптимізація фото локально.",
+                "Робота з флешками у «Захист і Пристрої»: відкрити, безпечно витягти (udisksctl) та очистити / відформатувати в exFAT або FAT32 із підтвердженням.",
+                "Швидкий тест динаміків і мікрофона (3-секундний запис + відтворення) та очищення залишкових пакетів APT + Flatpak у «Лікар і Прибирання».",
+            ],
+            highlights_en: &[
+                "Redesigned Home with a photorealistic basalt monolith breathing emerald, amber, or crimson with live system health, click-to-recheck inline diagnostics, and a balanced 3-column vitals strip.",
+                "Startup Applications manager in Apps: toggle, remove, or add desktop apps to ~/.config/autostart.",
+                "Local File Compressor in Files & Converter: shrink videos for Discord (10 MB) or Telegram (25 MB), compress PDF scans, and optimize photos offline.",
+                "USB Flash Drive actions in Privacy & Devices: open, safely eject (udisksctl), and confirmed exFAT / FAT32 formatting.",
+                "Quick Speaker & 3-second Microphone loopback test plus leftover APT + Flatpak dependency cleanup in Doctor & Cleaner.",
+            ],
+        },
         ChangelogEntry {
             version: "0.6.0",
             codename_uk: "Опал",

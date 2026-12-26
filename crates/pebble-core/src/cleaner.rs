@@ -54,6 +54,109 @@ pub fn scan_categories() -> Vec<CleanableCategory> {
     ]
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrphanSummary {
+    pub apt_count: usize,
+    pub apt_bytes: u64,
+    pub flatpak_unused_count: usize,
+}
+
+/// Scan leftover dependencies from uninstalled APT packages and unused Flatpak runtimes.
+pub fn scan_orphan_packages() -> OrphanSummary {
+    let (apt_count, apt_bytes) = if command_exists("apt-get") {
+        let out = run_command("apt-get", &["--dry-run", "autoremove"]).unwrap_or_default();
+        parse_apt_autoremove_dry_run(&out)
+    } else {
+        (0, 0)
+    };
+
+    let flatpak_unused_count = if command_exists("flatpak") {
+        let out = run_command("flatpak", &["uninstall", "--unused", "--assumeno"])
+            .unwrap_or_default();
+        parse_flatpak_unused_count(&out)
+    } else {
+        0
+    };
+
+    OrphanSummary {
+        apt_count,
+        apt_bytes,
+        flatpak_unused_count,
+    }
+}
+
+pub(crate) fn parse_apt_autoremove_dry_run(out: &str) -> (usize, u64) {
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+    for line in out.lines() {
+        let l = line.trim();
+        if l.starts_with("Remv ") {
+            count += 1;
+        } else if l.contains("disk space will be freed") || l.contains("буде звільнено") {
+            // Try to parse e.g. "After this operation, 42.3 MB disk space will be freed."
+            let tokens: Vec<&str> = l.split_whitespace().collect();
+            for win in tokens.windows(2) {
+                if let Ok(val) = win[0].replace(',', ".").parse::<f64>() {
+                    let unit = win[1].to_lowercase();
+                    if unit.starts_with("gb") || unit.starts_with("гб") {
+                        bytes = (val * 1024.0 * 1024.0 * 1024.0) as u64;
+                        break;
+                    } else if unit.starts_with("mb") || unit.starts_with("мб") {
+                        bytes = (val * 1024.0 * 1024.0) as u64;
+                        break;
+                    } else if unit.starts_with("kb") || unit.starts_with("кб") {
+                        bytes = (val * 1024.0) as u64;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    (count, bytes)
+}
+
+pub(crate) fn parse_flatpak_unused_count(out: &str) -> usize {
+    out.lines()
+        .filter(|l| {
+            let t = l.trim();
+            t.starts_with("1.")
+                || t.starts_with("2.")
+                || t.starts_with("3.")
+                || t.starts_with("4.")
+                || t.starts_with("5.")
+                || t.starts_with("6.")
+                || t.starts_with("7.")
+                || t.starts_with("8.")
+                || t.starts_with("9.")
+        })
+        .count()
+}
+
+/// Safely remove unused dependencies from deleted APT packages and unused Flatpak runtimes.
+pub fn clean_orphan_packages() -> Result<String> {
+    let mut actions = Vec::new();
+    if command_exists("apt-get") {
+        run_privileged("apt-get", &["autoremove", "-y"])?;
+        actions.push("APT");
+    } else if command_exists("dnf") {
+        run_privileged("dnf", &["autoremove", "-y"])?;
+        actions.push("DNF");
+    }
+
+    if command_exists("flatpak") && run_command("flatpak", &["uninstall", "--unused", "-y"]).is_ok() {
+        actions.push("Flatpak");
+    }
+
+    if actions.is_empty() {
+        Ok("Непотрібних пакетів не знайдено".into())
+    } else {
+        Ok(format!(
+            "Залишкові пакети очищено ({})",
+            actions.join(" + ")
+        ))
+    }
+}
+
 /// Backward-compatible alias returning scanned categories.
 pub fn default_categories() -> Vec<CleanableCategory> {
     scan_categories()
@@ -275,5 +378,13 @@ mod tests {
         assert_eq!(format_bytes(2048), "2 КБ");
         assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 МБ");
         assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.0 ГБ");
+    }
+
+    #[test]
+    fn parses_apt_autoremove_output() {
+        let sample = "Remv libfoo1 [1.0]\nRemv libbar2 [2.1]\nAfter this operation, 48.5 MB disk space will be freed.\n";
+        let (count, bytes) = parse_apt_autoremove_dry_run(sample);
+        assert_eq!(count, 2);
+        assert!(bytes > 45 * 1024 * 1024);
     }
 }

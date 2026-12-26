@@ -319,6 +319,191 @@ pub fn merge_pdfs(inputs: &[PathBuf]) -> Result<PathBuf> {
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoCompressTarget {
+    Discord10Mb,
+    Telegram25Mb,
+}
+
+impl VideoCompressTarget {
+    pub fn target_mb(self) -> f64 {
+        match self {
+            VideoCompressTarget::Discord10Mb => 9.2,
+            VideoCompressTarget::Telegram25Mb => 23.5,
+        }
+    }
+
+    pub fn suffix(self) -> &'static str {
+        match self {
+            VideoCompressTarget::Discord10Mb => "-discord10mb",
+            VideoCompressTarget::Telegram25Mb => "-telegram25mb",
+        }
+    }
+}
+
+/// Compress a video locally to fit comfortably under Discord (10 MB) or Telegram (25 MB) limits.
+pub fn compress_video_for_messenger(input: &Path, target: VideoCompressTarget) -> Result<PathBuf> {
+    if !command_exists("ffmpeg") {
+        return Err(PebbleError::CommandFailed(
+            "Для стиснення відео потрібен ffmpeg (sudo apt install ffmpeg)".into(),
+        ));
+    }
+
+    let in_s = input.to_string_lossy();
+    let duration_secs = probe_media_duration(&in_s).unwrap_or(60.0).max(2.0);
+    let total_kbits = target.target_mb() * 8192.0;
+    let audio_kbps = if duration_secs > 180.0 { 64.0 } else { 96.0 };
+    let video_kbps = ((total_kbits / duration_secs) - audio_kbps).clamp(180.0, 4500.0) as u32;
+
+    let output = unique_output_path(input, target.suffix(), "mp4");
+    let out_s = output.to_string_lossy();
+    let vb = format!("{video_kbps}k");
+    let ab = format!("{}k", audio_kbps as u32);
+    let maxrate = format!("{}k", (video_kbps as f64 * 1.15) as u32);
+    let bufsize = format!("{}k", video_kbps * 2);
+
+    run_command(
+        "ffmpeg",
+        &[
+            "-y",
+            "-i",
+            &in_s,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-b:v",
+            &vb,
+            "-maxrate",
+            &maxrate,
+            "-bufsize",
+            &bufsize,
+            "-vf",
+            "scale='min(1280,iw)':-2",
+            "-c:a",
+            "aac",
+            "-b:a",
+            &ab,
+            "-movflags",
+            "+faststart",
+            &out_s,
+        ],
+    )?;
+
+    Ok(output)
+}
+
+fn probe_media_duration(path: &str) -> Option<f64> {
+    if !command_exists("ffprobe") {
+        return None;
+    }
+    let out = run_command(
+        "ffprobe",
+        &[
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            path,
+        ],
+    )
+    .ok()?;
+    out.trim().parse::<f64>().ok()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PdfQuality {
+    Screen,
+    Ebook,
+    Printer,
+}
+
+impl PdfQuality {
+    pub fn gs_preset(self) -> &'static str {
+        match self {
+            PdfQuality::Screen => "/screen",
+            PdfQuality::Ebook => "/ebook",
+            PdfQuality::Printer => "/printer",
+        }
+    }
+}
+
+/// Compress a PDF locally using Ghostscript without uploading it anywhere.
+pub fn compress_pdf(input: &Path, quality: PdfQuality) -> Result<PathBuf> {
+    if !command_exists("gs") {
+        return Err(PebbleError::CommandFailed(
+            "Для стиснення PDF потрібен Ghostscript (sudo apt install ghostscript)".into(),
+        ));
+    }
+
+    let output = unique_output_path(input, "-compressed", "pdf");
+    let in_s = input.to_string_lossy();
+    let out_arg = format!("-sOutputFile={}", output.to_string_lossy());
+    let preset_arg = format!("-dPDFSETTINGS={}", quality.gs_preset());
+
+    run_command(
+        "gs",
+        &[
+            "-sDEVICE=pdfwrite",
+            "-dCompatibilityLevel=1.4",
+            &preset_arg,
+            "-dNOPAUSE",
+            "-dQUIET",
+            "-dBATCH",
+            &out_arg,
+            &in_s,
+        ],
+    )?;
+
+    Ok(output)
+}
+
+/// Compress and optionally downscale an image locally (JPG output, 80% quality, max 1920px).
+pub fn compress_image(input: &Path, quality: u8, max_dim: u32) -> Result<PathBuf> {
+    let q = quality.clamp(35, 95);
+    let output = unique_output_path(input, "-small", "jpg");
+    let in_s = input.to_string_lossy();
+    let out_s = output.to_string_lossy();
+    let resize_arg = format!("{max_dim}x{max_dim}>");
+    let q_str = q.to_string();
+
+    if command_exists("magick") {
+        run_command(
+            "magick",
+            &[&in_s, "-resize", &resize_arg, "-quality", &q_str, &out_s],
+        )?;
+        return Ok(output);
+    }
+
+    if command_exists("convert") {
+        run_command(
+            "convert",
+            &[&in_s, "-resize", &resize_arg, "-quality", &q_str, &out_s],
+        )?;
+        return Ok(output);
+    }
+
+    if command_exists("python3") {
+        let script = "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((int(sys.argv[3]), int(sys.argv[3]))); im.save(sys.argv[2], 'JPEG', quality=int(sys.argv[4]), optimize=True)";
+        let dim_s = max_dim.to_string();
+        if run_command("python3", &["-c", script, &in_s, &out_s, &dim_s, &q_str]).is_ok() {
+            return Ok(output);
+        }
+    }
+
+    if command_exists("ffmpeg") {
+        let vf = format!("scale='min({max_dim},iw)':'min({max_dim},ih)':force_original_aspect_ratio=decrease");
+        run_command("ffmpeg", &["-y", "-i", &in_s, "-vf", &vf, "-q:v", "4", &out_s])?;
+        return Ok(output);
+    }
+
+    Err(PebbleError::CommandFailed(
+        "Для стиснення фото встановіть imagemagick, python3-pil або ffmpeg".into(),
+    ))
+}
+
 fn unique_output_path(input: &Path, suffix: &str, new_ext: &str) -> PathBuf {
     let parent = input.parent().unwrap_or_else(|| Path::new("."));
     let stem = input

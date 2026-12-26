@@ -4,6 +4,7 @@ use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use pebble_core::apps::{self, AppStatus, InstallSource, SystemAppInventory};
+use pebble_core::autostart;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -230,6 +231,39 @@ pub fn build_page(
         packs_group.add(&expander);
     }
     content.append(&packs_group);
+
+    // 2b. Autostart Manager ("Що стартує разом із ПК")
+    let auto_group = adw::PreferencesGroup::builder()
+        .title(loc.pick("Автозапуск програм", "Startup Applications"))
+        .description(loc.pick(
+            "Керуйте програмами, які запускаються автоматично після входу в систему",
+            "Toggle apps that launch automatically when you log in",
+        ))
+        .build();
+
+    let add_auto_btn = gtk::Button::builder()
+        .label(loc.pick("Додати програму…", "Add App…"))
+        .css_classes(["flat"])
+        .build();
+    auto_group.set_header_suffix(Some(&add_auto_btn));
+
+    let auto_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    render_autostart_list(&auto_list, toast_overlay, loc);
+    auto_group.add(&auto_list);
+
+    {
+        let win_c = window.clone();
+        let list_c = auto_list.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        add_auto_btn.connect_clicked(move |_| {
+            show_add_autostart_dialog(&win_c, &list_c, &ov_c, &loc_c);
+        });
+    }
+    content.append(&auto_group);
 
     // 3. Catalog header + search + category chips
     let catalog_header = gtk::Box::builder()
@@ -708,4 +742,195 @@ fn build_app_icon(
     }
 
     img
+}
+
+fn render_autostart_list(
+    list_box: &gtk::ListBox,
+    toast_overlay: &adw::ToastOverlay,
+    loc: &SharedLocale,
+) {
+    while let Some(c) = list_box.first_child() {
+        list_box.remove(&c);
+    }
+
+    let entries = autostart::list_autostart_entries();
+    if entries.is_empty() {
+        list_box.append(
+            &adw::ActionRow::builder()
+                .title(loc.pick(
+                    "В автозапуску поки порожньо",
+                    "No startup applications configured",
+                ))
+                .subtitle(loc.pick(
+                    "Натисніть «Додати програму…», щоб програма запускалася автоматично",
+                    "Click «Add App…» to launch an app automatically at login",
+                ))
+                .build(),
+        );
+        return;
+    }
+
+    for entry in entries {
+        let subtitle = if entry.comment.is_empty() {
+            entry.file_name.clone()
+        } else {
+            entry.comment.clone()
+        };
+        let row = adw::ActionRow::builder()
+            .title(&entry.name)
+            .subtitle(&subtitle)
+            .build();
+
+        let sw = gtk::Switch::builder()
+            .active(entry.enabled)
+            .valign(gtk::Align::Center)
+            .build();
+        {
+            let p = entry.path.clone();
+            let ov = toast_overlay.clone();
+            sw.connect_state_set(move |_, active| {
+                match autostart::set_autostart_enabled(&p, active) {
+                    Ok(msg) => show_toast(&ov, &msg),
+                    Err(err) => show_toast(&ov, &format!("{err}")),
+                }
+                gtk::glib::Propagation::Proceed
+            });
+        }
+
+        let rm_btn = gtk::Button::builder()
+            .icon_name("user-trash-symbolic")
+            .tooltip_text(loc.pick("Прибрати з автозапуску", "Remove from startup"))
+            .valign(gtk::Align::Center)
+            .css_classes(["flat"])
+            .build();
+        {
+            let p = entry.path.clone();
+            let row_c = row.clone();
+            let ov = toast_overlay.clone();
+            rm_btn.connect_clicked(move |_| match autostart::remove_autostart_entry(&p) {
+                Ok(msg) => {
+                    row_c.set_visible(false);
+                    show_toast(&ov, &msg);
+                }
+                Err(err) => show_toast(&ov, &format!("{err}")),
+            });
+        }
+
+        row.add_suffix(&sw);
+        row.add_suffix(&rm_btn);
+        list_box.append(&row);
+    }
+}
+
+fn show_add_autostart_dialog(
+    window: &adw::ApplicationWindow,
+    auto_list: &gtk::ListBox,
+    toast_overlay: &adw::ToastOverlay,
+    loc: &SharedLocale,
+) {
+    let dialog = adw::Dialog::builder()
+        .title(loc.pick("Додати в автозапуск", "Add to Startup"))
+        .content_width(480)
+        .content_height(480)
+        .build();
+
+    let header = adw::HeaderBar::new();
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(12)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text(loc.pick("Пошук встановленої програми…", "Search installed apps…"))
+        .hexpand(true)
+        .build();
+    body.append(&search);
+
+    let apps_list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+
+    let all_apps = Rc::new(autostart::list_installed_desktop_apps());
+
+    let fill = {
+        let list_c = apps_list.clone();
+        let all_c = all_apps.clone();
+        let auto_list_c = auto_list.clone();
+        let dlg_c = dialog.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        move |query: &str| {
+            while let Some(c) = list_c.first_child() {
+                list_c.remove(&c);
+            }
+            let q = query.trim().to_lowercase();
+            let mut shown = 0usize;
+            for app in all_c.iter() {
+                if !q.is_empty()
+                    && !app.name.to_lowercase().contains(&q)
+                    && !app.comment.to_lowercase().contains(&q)
+                {
+                    continue;
+                }
+                let row = adw::ActionRow::builder()
+                    .title(&app.name)
+                    .subtitle(&app.comment)
+                    .activatable(true)
+                    .build();
+                let add_btn = gtk::Button::builder()
+                    .label(loc_c.pick("Додати", "Add"))
+                    .valign(gtk::Align::Center)
+                    .build();
+
+                let p = app.path.clone();
+                let auto_ref = auto_list_c.clone();
+                let d_ref = dlg_c.clone();
+                let ov_ref = ov_c.clone();
+                let l_ref = loc_c.clone();
+                add_btn.connect_clicked(move |_| match autostart::add_app_to_autostart(&p) {
+                    Ok(added) => {
+                        render_autostart_list(&auto_ref, &ov_ref, &l_ref);
+                        show_toast(
+                            &ov_ref,
+                            &format!(
+                                "«{}» {}",
+                                added.name,
+                                l_ref.pick("додано в автозапуск", "added to startup")
+                            ),
+                        );
+                        d_ref.close();
+                    }
+                    Err(err) => show_toast(&ov_ref, &format!("{err}")),
+                });
+
+                row.add_suffix(&add_btn);
+                list_c.append(&row);
+                shown += 1;
+                if shown >= 40 {
+                    break;
+                }
+            }
+        }
+    };
+
+    fill("");
+    search.connect_search_changed(move |entry| fill(&entry.text()));
+
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&apps_list)
+        .build();
+    body.append(&scroll);
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&body));
+    dialog.set_child(Some(&toolbar));
+    dialog.present(Some(window));
 }
