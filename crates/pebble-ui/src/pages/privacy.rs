@@ -416,7 +416,7 @@ fn render_usb_drives(
                 let d = dev.clone();
                 let ov = ov_c.clone();
                 let l = loc_c.clone();
-                alert.choose(Some(&win_c), gtk::gio::Cancellable::NONE, move |resp| {
+                alert.choose(&win_c, gtk::gio::Cancellable::NONE, move |resp| {
                     let fs_type = match resp.as_str() {
                         "exfat" => Some(privacy::UsbFsType::ExFat),
                         "fat32" => Some(privacy::UsbFsType::Fat32),
