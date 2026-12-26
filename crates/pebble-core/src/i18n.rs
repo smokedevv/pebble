@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 const BUILTIN_UK: &str = include_str!("../../../locales/uk.json");
 const BUILTIN_EN: &str = include_str!("../../../locales/en.json");
+const BUILTIN_PL: &str = include_str!("../../../locales/pl.json");
 
 pub const TRANSLATION_PORTAL_URL: &str = "https://crowdin.com/project/pebble";
 pub const TRANSLATION_REPO_URL: &str =
@@ -45,6 +46,8 @@ impl Locale {
             uk_map.clone()
         } else if norm == "en" {
             en_map.clone()
+        } else if norm == "pl" {
+            parse_map(BUILTIN_PL).unwrap_or_else(|| en_map.clone())
         } else if let Some(custom) = load_custom_map(&norm) {
             custom
         } else {
@@ -117,6 +120,12 @@ pub fn list_available_languages() -> Vec<LanguageInfo> {
         LanguageInfo {
             code: "en".into(),
             name: "English".into(),
+            author: "Pebble Team".into(),
+            built_in: true,
+        },
+        LanguageInfo {
+            code: "pl".into(),
+            name: "Polski".into(),
             author: "Pebble Team".into(),
             built_in: true,
         },
@@ -303,6 +312,10 @@ mod tests {
         let en = Locale::load("en");
         assert_eq!(en.t("nav.home"), "Home");
         assert_eq!(en.badge_code(), "EN");
+
+        let pl = Locale::load("pl");
+        assert_eq!(pl.t("nav.home"), "Start");
+        assert_eq!(pl.badge_code(), "PL");
     }
 
     #[test]
