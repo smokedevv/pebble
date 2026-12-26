@@ -6,8 +6,8 @@ use crate::{PebbleError, Result};
 use serde::Serialize;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const CURRENT_CODENAME_UK: &str = "Смарагд";
-pub const CURRENT_CODENAME_EN: &str = "Emerald";
+pub const CURRENT_CODENAME_UK: &str = "Нефрит";
+pub const CURRENT_CODENAME_EN: &str = "Jade";
 
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/smokedevv/pebble/releases/latest";
 
@@ -40,6 +40,24 @@ pub struct ChangelogEntry {
 /// Built-in structured changelog with named stone/mineral release codenames.
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
+        ChangelogEntry {
+            version: "0.7.1",
+            codename_uk: "Нефрит",
+            codename_en: "Jade",
+            date: "2026-12-26",
+            title_uk: "Зворотній відгук та пропозиції, гайд «Як у Windows» і 7 мов",
+            title_en: "Feedback & Suggestions, Windows-to-Linux Look Guide & 7 Languages",
+            highlights_uk: &[
+                "Новий діалог «Зворотній відгук та пропозиції» (у «Допомозі», «Налаштуваннях» і внизу бокової панелі): обирайте тип (ідея, помилка, відгук), додавайте анонімізовану інфу про ПК і надсилайте на GitHub в один клік.",
+                "Новий розділ у «Допомозі» — «Як у Windows»: покрокові гайди для GNOME, KDE, Cinnamon та XFCE, як зробити панель завдань унизу й меню «Пуск», кнопки вікон, ярлики, Alt+Shift, шпаргалка гарячих клавіш і чек-лист першого дня.",
+                "Вбудована підтримка польської мови (Polski) + файли перекладів спільноти (fr, de, sk, es) на Crowdin.",
+            ],
+            highlights_en: &[
+                "New Feedback & Suggestions dialog (in Guide, Settings, and sidebar footer): pick suggestion, bug, or feedback, optionally attach anonymized system info, and open a pre-filled GitHub issue in one click.",
+                "New «Like Windows» category in Guide: desktop-aware steps for GNOME, KDE, Cinnamon, and XFCE to get a bottom taskbar & Start menu, window buttons, shortcuts cheat sheet, Alt+Shift layout switch, and Day-1 checklist.",
+                "Built-in Polish translation (Polski) plus French, German, Slovak, and Spanish community locales on Crowdin.",
+            ],
+        },
         ChangelogEntry {
             version: "0.7.0",
             codename_uk: "Смарагд",

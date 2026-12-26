@@ -9,6 +9,7 @@ pub mod caffeine;
 pub mod cleaner;
 pub mod compat;
 pub mod doctor;
+pub mod feedback;
 pub mod guide;
 pub mod i18n;
 pub mod privacy;

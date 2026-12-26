@@ -3,7 +3,7 @@ use crate::pages::{self, show_toast};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use pebble_core::{apps, i18n as core_i18n, settings, updater};
+use pebble_core::{apps, feedback, i18n as core_i18n, settings, updater};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -157,7 +157,10 @@ pub fn populate_window(
         &pages::privacy::build_page(window, &toast_overlay, &loc),
         Some("privacy"),
     );
-    stack.add_named(&pages::guide::build_page(&loc), Some("guide"));
+    stack.add_named(
+        &pages::guide::build_page(window, &toast_overlay, &loc),
+        Some("guide"),
+    );
     stack.add_named(
         &pages::settings::build_page(window, &toast_overlay, &loc),
         Some("settings"),
@@ -590,6 +593,19 @@ fn build_sidebar_updater(
         .build();
     text_box.append(&status_lbl);
 
+    let feedback_btn = gtk::Button::builder()
+        .icon_name("mail-send-symbolic")
+        .tooltip_text(loc.pick("Відгук та пропозиції", "Feedback & Suggestions"))
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    {
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        feedback_btn.connect_clicked(move |_| show_feedback_dialog(&win_c, &ov_c, &loc_c));
+    }
+
     let changelog_btn = gtk::Button::builder()
         .icon_name("view-list-symbolic")
         .tooltip_text(loc.t("home.changelog"))
@@ -723,7 +739,199 @@ fn build_sidebar_updater(
     }
 
     footer.append(&text_box);
+    footer.append(&feedback_btn);
     footer.append(&changelog_btn);
     footer.append(&action_btn);
     footer
+}
+
+/// Present a clean native Feedback & Feature Suggestion dialog opening pre-filled GitHub Issues.
+pub fn show_feedback_dialog(
+    window: &adw::ApplicationWindow,
+    toast_overlay: &adw::ToastOverlay,
+    loc: &SharedLocale,
+) {
+    let dialog = adw::Dialog::builder()
+        .title(loc.pick("Відгук та пропозиції", "Feedback & Suggestions"))
+        .content_width(500)
+        .content_height(500)
+        .build();
+
+    let header = adw::HeaderBar::new();
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(14)
+        .margin_top(16)
+        .margin_bottom(20)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+
+    content.append(
+        &gtk::Label::builder()
+            .label(loc.pick(
+                "Запропонуйте нову функцію, поділіться враженням або повідомте про помилку — це допомагає робити Pebble кращим.",
+                "Suggest a new feature, share feedback, or report a bug — every message helps improve Pebble.",
+            ))
+            .xalign(0.0)
+            .wrap(true)
+            .css_classes(["dim-label"])
+            .build(),
+    );
+
+    // Feedback kind selector
+    let selected_kind: Rc<RefCell<feedback::FeedbackKind>> =
+        Rc::new(RefCell::new(feedback::FeedbackKind::Suggestion));
+    let kinds_box = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .css_classes(["linked"])
+        .halign(gtk::Align::Start)
+        .build();
+
+    let mut kind_btns: Vec<(feedback::FeedbackKind, gtk::Button)> = Vec::new();
+    for kind in feedback::FeedbackKind::ALL {
+        let btn = gtk::Button::with_label(loc.pick(kind.label_uk(), kind.label_en()));
+        if *kind == feedback::FeedbackKind::Suggestion {
+            btn.add_css_class("suggested-action");
+        }
+        kinds_box.append(&btn);
+        kind_btns.push((*kind, btn));
+    }
+    let all_kind_btns = kind_btns.clone();
+    for (kind, btn) in kind_btns {
+        let siblings = all_kind_btns.clone();
+        let sel = selected_kind.clone();
+        btn.connect_clicked(move |_| {
+            *sel.borrow_mut() = kind;
+            for (k, b) in &siblings {
+                if *k == kind {
+                    b.add_css_class("suggested-action");
+                } else {
+                    b.remove_css_class("suggested-action");
+                }
+            }
+        });
+    }
+    content.append(&kinds_box);
+
+    // Title input
+    let title_entry = gtk::Entry::builder()
+        .placeholder_text(loc.pick(
+            "Короткий заголовок (наприклад: Додати таймер вимкнення ПК)",
+            "Short title (e.g. Add shutdown timer)",
+        ))
+        .hexpand(true)
+        .build();
+    content.append(&title_entry);
+
+    // Multi-line details input
+    let text_view = gtk::TextView::builder()
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .top_margin(10)
+        .bottom_margin(10)
+        .left_margin(10)
+        .right_margin(10)
+        .build();
+    let text_scroll = gtk::ScrolledWindow::builder()
+        .min_content_height(130)
+        .vexpand(true)
+        .css_classes(["frame"])
+        .child(&text_view)
+        .build();
+    content.append(&text_scroll);
+
+    // Optional anonymized system info checkbox
+    let include_sys = gtk::CheckButton::builder()
+        .label(loc.pick(
+            "Додати коротку інфу про систему (дистрибутив, версія Pebble — без особистих даних)",
+            "Attach anonymized system info (distro, Pebble version — no personal data)",
+        ))
+        .active(true)
+        .build();
+    content.append(&include_sys);
+
+    // Action buttons
+    let actions = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(8)
+        .halign(gtk::Align::End)
+        .build();
+
+    let copy_btn = gtk::Button::builder()
+        .label(loc.pick("Скопіювати текст", "Copy Text"))
+        .build();
+    {
+        let title_c = title_entry.clone();
+        let tv_c = text_view.clone();
+        let sys_c = include_sys.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        copy_btn.connect_clicked(move |_| {
+            let buf = tv_c.buffer();
+            let details = buf
+                .text(&buf.start_iter(), &buf.end_iter(), false)
+                .to_string();
+            let full = format!(
+                "{}\n\n{}",
+                title_c.text(),
+                feedback::format_feedback_body(&details, sys_c.is_active())
+            );
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(full.trim());
+                show_toast(
+                    &ov_c,
+                    loc_c.pick("Текст відгуку скопійовано", "Feedback text copied"),
+                );
+            }
+        });
+    }
+
+    let send_btn = gtk::Button::builder()
+        .label(loc.pick("Надіслати на GitHub", "Submit on GitHub"))
+        .css_classes(["suggested-action"])
+        .build();
+    {
+        let kind_c = selected_kind.clone();
+        let title_c = title_entry.clone();
+        let tv_c = text_view.clone();
+        let sys_c = include_sys.clone();
+        let dlg_c = dialog.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        send_btn.connect_clicked(move |_| {
+            let buf = tv_c.buffer();
+            let details = buf
+                .text(&buf.start_iter(), &buf.end_iter(), false)
+                .to_string();
+            let url = feedback::build_github_issue_url(
+                *kind_c.borrow(),
+                &title_c.text(),
+                &details,
+                sys_c.is_active(),
+            );
+            match feedback::open_feedback_url(&url) {
+                Ok(()) => {
+                    show_toast(
+                        &ov_c,
+                        loc_c.pick(
+                            "Відкрито форму відгуку на GitHub — дякуємо!",
+                            "Opened GitHub feedback form — thank you!",
+                        ),
+                    );
+                    dlg_c.close();
+                }
+                Err(err) => show_toast(&ov_c, &format!("{err}")),
+            }
+        });
+    }
+
+    actions.append(&copy_btn);
+    actions.append(&send_btn);
+    content.append(&actions);
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&content));
+    dialog.set_child(Some(&toolbar));
+    dialog.present(Some(window));
 }

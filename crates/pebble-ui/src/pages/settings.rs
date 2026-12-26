@@ -1,12 +1,12 @@
 use crate::i18n::SharedLocale;
 use crate::pages::{page_container, show_toast};
 use crate::theme;
-use crate::window::{populate_window, show_language_dialog};
+use crate::window::{populate_window, show_feedback_dialog, show_language_dialog};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
 use pebble_core::settings::{self, AccentColor, ThemeMode};
-use pebble_core::{apps, cleaner, compat};
+use pebble_core::{apps, cleaner, compat, feedback};
 
 pub fn build_page(
     window: &adw::ApplicationWindow,
@@ -286,6 +286,51 @@ pub fn build_page(
     reset_row.add_suffix(&reset_btn);
     data_group.add(&reset_row);
     content.append(&data_group);
+
+    // 4. Feedback & Feature Suggestions
+    let fb_group = adw::PreferencesGroup::builder()
+        .title(loc.pick("Зворотній відгук та пропозиції", "Feedback & Suggestions"))
+        .description(loc.pick(
+            "Маєте ідею нової функції або знайшли помилку? Напишіть розробнику напряму",
+            "Have a feature idea or found a bug? Send it directly to the developer",
+        ))
+        .build();
+
+    let fb_row = adw::ActionRow::builder()
+        .title(loc.pick("Надіслати відгук або ідею", "Send Feedback or Idea"))
+        .subtitle(loc.pick(
+            "Відкриває заповнену форму на GitHub із можливістю додати коротку інфу про ПК",
+            "Opens a pre-filled GitHub form with optional anonymized system info",
+        ))
+        .build();
+    let fb_btn = gtk::Button::builder()
+        .label(loc.pick("Написати…", "Write…"))
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    {
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        fb_btn.connect_clicked(move |_| show_feedback_dialog(&win_c, &ov_c, &loc_c));
+    }
+    fb_row.add_suffix(&fb_btn);
+    fb_group.add(&fb_row);
+
+    let issues_row = adw::ActionRow::builder()
+        .title(loc.pick("Усі пропозиції та обговорення", "Browse All Issues & Ideas"))
+        .subtitle(feedback::ISSUES_LIST_URL)
+        .build();
+    let issues_btn = gtk::Button::builder()
+        .label(loc.pick("Відкрити", "Open"))
+        .valign(gtk::Align::Center)
+        .build();
+    issues_btn.connect_clicked(|_| {
+        let _ = feedback::open_feedback_url(feedback::ISSUES_LIST_URL);
+    });
+    issues_row.add_suffix(&issues_btn);
+    fb_group.add(&issues_row);
+    content.append(&fb_group);
 
     scroll.upcast()
 }

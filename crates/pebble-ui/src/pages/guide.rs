@@ -1,5 +1,6 @@
 use crate::i18n::SharedLocale;
 use crate::pages::page_container;
+use crate::window::show_feedback_dialog;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
@@ -8,7 +9,11 @@ use pebble_core::sys;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub fn build_page(loc: &SharedLocale) -> gtk::Widget {
+pub fn build_page(
+    window: &adw::ApplicationWindow,
+    toast_overlay: &adw::ToastOverlay,
+    loc: &SharedLocale,
+) -> gtk::Widget {
     let (scroll, content) = page_container();
 
     let profile = sys::detect_distro_profile();
@@ -27,9 +32,22 @@ pub fn build_page(loc: &SharedLocale) -> gtk::Widget {
                 profile.desktop.display_name()
             ))
             .xalign(0.0)
+            .hexpand(true)
             .css_classes(["pebble-pill-neutral"])
             .build(),
     );
+
+    let feedback_btn = gtk::Button::builder()
+        .label(loc.pick("Відгук та пропозиції", "Feedback & Ideas"))
+        .css_classes(["suggested-action"])
+        .build();
+    {
+        let win_c = window.clone();
+        let ov_c = toast_overlay.clone();
+        let loc_c = loc.clone();
+        feedback_btn.connect_clicked(move |_| show_feedback_dialog(&win_c, &ov_c, &loc_c));
+    }
+    context_row.append(&feedback_btn);
     content.append(&context_row);
 
     let search = gtk::SearchEntry::builder()

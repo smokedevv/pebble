@@ -29,7 +29,7 @@
   <p>
     <a href="https://smokedevv.github.io/pebble/"><strong>Сайт проєкту</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/smokedevv/pebble/releases/download/v0.7.0/pebble-linux_0.7.0_amd64.deb"><strong>Завантажити .deb (591 КБ)</strong></a>
+    <a href="https://github.com/smokedevv/pebble/releases/download/v0.7.1/pebble-linux_0.7.1_amd64.deb"><strong>Завантажити .deb</strong></a>
     &nbsp;·&nbsp;
     <a href="CHANGELOG.md"><strong>Журнал змін</strong></a>
     &nbsp;·&nbsp;
@@ -81,14 +81,14 @@
 Завантажте останній пакет зі сторінки [GitHub Releases](https://github.com/smokedevv/pebble/releases/latest) і відкрийте подвійним кліком або встановіть командою:
 
 ```bash
-sudo apt install ./pebble-linux_0.7.0_amd64.deb
+sudo apt install ./pebble-linux_0.7.1_amd64.deb
 ```
 
 Після встановлення **Pebble** з'явиться в меню програм і надалі зможе оновлюватися самостійно прямо з інтерфейсу.
 
 ### Інші дистрибутиви Linux (`.tar.gz`)
 
-Готовий бінарник доступний у [GitHub Releases](https://github.com/smokedevv/pebble/releases/latest) (`pebble-0.7.0-linux-x86_64.tar.gz`). Потрібні лише системні бібліотеки `gtk4` та `libadwaita`.
+Готовий бінарник доступний у [GitHub Releases](https://github.com/smokedevv/pebble/releases/latest) (`pebble-0.7.1-linux-x86_64.tar.gz`). Потрібні лише системні бібліотеки `gtk4` та `libadwaita`.
 
 <details>
 <summary><strong>Збірка з вихідного коду (для розробників)</strong></summary>
