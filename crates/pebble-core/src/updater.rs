@@ -41,6 +41,24 @@ pub struct ChangelogEntry {
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
         ChangelogEntry {
+            version: "0.5.2",
+            codename_uk: "Кварц",
+            codename_en: "Quartz",
+            date: "2026-12-26",
+            title_uk: "Виправлення конфлікту пакета Ubuntu та підтримка XDG-папок",
+            title_en: "Ubuntu Package Name Conflict Fix & XDG User Dirs",
+            highlights_uk: &[
+                "Системний .deb-пакет перейменовано на pebble-linux, щоб Ubuntu apt upgrade більше ніколи не перезаписував Pebble стороннім пакетом pebble 2.6.0.",
+                "Виправлено кодування опису в Центрі програм Ubuntu (без знаків питання).",
+                "Додано автоматичне читання локалізованих папок (~/.config/user-dirs.dirs: Завантажене, Десктоп тощо) для пошуку великих файлів і бекапу.",
+            ],
+            highlights_en: &[
+                "Renamed Debian package to pebble-linux to avoid conflict with Ubuntu's unrelated pebble 2.6.0 ACME server package.",
+                "Fixed ASCII description encoding in Ubuntu App Center.",
+                "Added automatic XDG user-dirs.dirs support for localized Downloads/Desktop folders.",
+            ],
+        },
+        ChangelogEntry {
             version: "0.5.1",
             codename_uk: "Кварц",
             codename_en: "Quartz",

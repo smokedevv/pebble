@@ -53,6 +53,12 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.5.2" date="2026-12-26">
+      <description>
+        <p>Renamed Debian package to pebble-linux to avoid conflict with Ubuntu's unrelated pebble 2.6.0 package, and added localized XDG user-dirs support.</p>
+        <p xml:lang="uk">Перейменовано пакет на pebble-linux (щоб не конфліктувати зі стороннім пакетом Ubuntu pebble 2.6.0) і додано автовизначення локалізованих XDG-папок.</p>
+      </description>
+    </release>
     <release version="0.5.1" date="2026-12-26">
       <description>
         <p>AppStream metadata, raster PNG icons, localized Ubuntu App Center details, and Crowdin community language sync.</p>

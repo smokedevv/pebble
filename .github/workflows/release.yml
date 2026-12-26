@@ -40,13 +40,13 @@ jobs:
             VERSION="0.5.1"
           fi
 
-          PKG_DIR="dist/pebble_${VERSION}_amd64"
+          PKG_DIR="dist/pebble-linux_${VERSION}_amd64"
           mkdir -p \
             "$PKG_DIR/DEBIAN" \
             "$PKG_DIR/usr/bin" \
             "$PKG_DIR/usr/share/applications" \
             "$PKG_DIR/usr/share/metainfo" \
-            "$PKG_DIR/usr/share/doc/pebble" \
+            "$PKG_DIR/usr/share/doc/pebble-linux" \
             "$PKG_DIR/usr/share/pixmaps" \
             "$PKG_DIR/usr/share/icons/hicolor/scalable/apps" \
             "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps" \
@@ -54,7 +54,7 @@ jobs:
             "$PKG_DIR/usr/share/icons/hicolor/128x128/apps" \
             "$PKG_DIR/usr/share/icons/hicolor/256x256/apps"
 
-          install -m 0755 target/release/pebble "$PKG_DIR/usr/bin/pebble"
+          install -m 0755 target/release/pebble "$PKG_DIR/usr/bin/pebble-linux"
           install -m 0644 assets/io.github.smokedevv.Pebble.desktop "$PKG_DIR/usr/share/applications/"
           install -m 0644 assets/io.github.smokedevv.Pebble.metainfo.xml "$PKG_DIR/usr/share/metainfo/"
           install -m 0644 assets/icons/io.github.smokedevv.Pebble.svg "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/"
@@ -66,7 +66,7 @@ jobs:
           rsvg-convert -w 256 -h 256 assets/icons/io.github.smokedevv.Pebble.svg -o "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/io.github.smokedevv.Pebble.png"
           install -m 0644 "$PKG_DIR/usr/share/icons/hicolor/128x128/apps/io.github.smokedevv.Pebble.png" "$PKG_DIR/usr/share/pixmaps/io.github.smokedevv.Pebble.png"
 
-          cat > "$PKG_DIR/usr/share/doc/pebble/copyright" <<'EOF'
+          cat > "$PKG_DIR/usr/share/doc/pebble-linux/copyright" <<'EOF'
           Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
           Upstream-Name: Pebble
           Source: https://github.com/smokedevv/pebble
@@ -88,7 +88,7 @@ jobs:
           INSTALLED_KB=$(du -sk "$PKG_DIR/usr" | awk '{print $1}')
 
           cat > "$PKG_DIR/DEBIAN/control" <<EOF
-          Package: pebble
+          Package: pebble-linux
           Version: ${VERSION}
           Section: utils
           Priority: optional
@@ -120,7 +120,7 @@ jobs:
           cp "$PKG_DIR/DEBIAN/postinst" "$PKG_DIR/DEBIAN/postrm"
           chmod 0755 "$PKG_DIR/DEBIAN/postrm"
 
-          dpkg-deb --build "$PKG_DIR" "dist/pebble_${VERSION}_amd64.deb"
+          dpkg-deb --build "$PKG_DIR" "dist/pebble-linux_${VERSION}_amd64.deb"
           tar -czf "dist/pebble-${VERSION}-linux-x86_64.tar.gz" -C target/release pebble
           ls -lh dist/
 

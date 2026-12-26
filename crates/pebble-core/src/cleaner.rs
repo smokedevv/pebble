@@ -102,16 +102,28 @@ pub fn find_largest_files(limit: usize) -> Vec<LargeFile> {
     let Some(home) = home_dir() else {
         return Vec::new();
     };
-    let roots = [
-        home.join("Downloads"),
-        home.join("Завантаження"),
-        home.join("Videos"),
-        home.join("Відео"),
-        home.join("Documents"),
-        home.join("Документи"),
-        home.join("Desktop"),
-        home.join("Робочий стіл"),
-    ];
+    let mut roots = crate::sys::xdg_user_dirs(&[
+        "XDG_DOWNLOAD_DIR",
+        "XDG_VIDEOS_DIR",
+        "XDG_DOCUMENTS_DIR",
+        "XDG_DESKTOP_DIR",
+    ]);
+    for fallback in [
+        "Downloads",
+        "Завантажене",
+        "Завантаження",
+        "Videos",
+        "Відео",
+        "Documents",
+        "Документи",
+        "Desktop",
+        "Десктоп",
+    ] {
+        let p = home.join(fallback);
+        if p.is_dir() && !roots.contains(&p) {
+            roots.push(p);
+        }
+    }
 
     let mut files = Vec::new();
     for root in roots {

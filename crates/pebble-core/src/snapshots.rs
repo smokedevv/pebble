@@ -233,19 +233,34 @@ pub fn backup_personal_files(destination: &Path) -> Result<String> {
     let backup_root = destination.join("Pebble-Backup");
     fs::create_dir_all(&backup_root)?;
 
-    let folders = ["Documents", "Pictures", "Desktop", "Документи", "Зображення"];
-    let mut copied = Vec::new();
-
-    for folder in folders {
-        let src = home.join(folder);
-        if !src.is_dir() {
-            continue;
+    let mut sources = crate::sys::xdg_user_dirs(&[
+        "XDG_DOCUMENTS_DIR",
+        "XDG_PICTURES_DIR",
+        "XDG_DESKTOP_DIR",
+    ]);
+    for folder in [
+        "Documents",
+        "Pictures",
+        "Desktop",
+        "Документи",
+        "Зображення",
+        "Десктоп",
+    ] {
+        let p = home.join(folder);
+        if p.is_dir() && !sources.contains(&p) {
+            sources.push(p);
         }
+    }
+
+    let mut copied = Vec::new();
+    for src in sources {
         if command_exists("rsync") {
             let src_s = src.to_string_lossy();
             let dst_s = backup_root.to_string_lossy();
             run_command("rsync", &["-a", &src_s, &dst_s])?;
-            copied.push(folder);
+            if let Some(name) = src.file_name().and_then(|n| n.to_str()) {
+                copied.push(name.to_string());
+            }
         }
     }
 

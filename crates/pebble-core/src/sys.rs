@@ -90,6 +90,34 @@ pub fn home_dir() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
+/// Resolve localized XDG user directories (Downloads/Завантажене, Desktop/Десктоп, etc.)
+/// from `~/.config/user-dirs.dirs` so Pebble works across every system language.
+pub fn xdg_user_dirs(keys: &[&str]) -> Vec<PathBuf> {
+    let Some(home) = home_dir() else {
+        return Vec::new();
+    };
+    let mut dirs = Vec::new();
+    if let Ok(content) = fs::read_to_string(home.join(".config/user-dirs.dirs")) {
+        for key in keys {
+            let prefix = format!("{key}=");
+            for line in content.lines() {
+                if let Some(rest) = line.trim().strip_prefix(&prefix) {
+                    let raw = rest.trim_matches('"');
+                    let resolved = if let Some(rel) = raw.strip_prefix("$HOME/") {
+                        home.join(rel)
+                    } else {
+                        PathBuf::from(raw)
+                    };
+                    if resolved.is_dir() && resolved != home && !dirs.contains(&resolved) {
+                        dirs.push(resolved);
+                    }
+                }
+            }
+        }
+    }
+    dirs
+}
+
 /// Execute a command and return combined stdout/stderr on success.
 pub fn run_command(program: &str, args: &[&str]) -> Result<String> {
     let output = Command::new(program).args(args).output()?;
