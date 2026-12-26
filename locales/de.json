@@ -10,6 +10,7 @@
   "nav.snapshots": "Restore & Backup",
   "nav.privacy": "Privacy & Devices",
   "nav.guide": "Guide",
+  "nav.settings": "Settings",
   "home.healthy_title": "System is running smoothly",
   "home.healthy_desc": "Network, audio, GPU driver, disk space, and package checks passed with no issues.",
   "home.warning_title": "A few recommendations available",
