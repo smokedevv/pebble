@@ -34,6 +34,8 @@ fn aggregate_health(checks: &[doctor::HealthCheck]) -> doctor::HealthStatus {
     }
 }
 
+type ApplyHealthFn = Rc<dyn Fn(&[doctor::HealthCheck])>;
+
 pub fn build_page(
     window: &adw::ApplicationWindow,
     toast_overlay: &adw::ToastOverlay,
@@ -256,7 +258,7 @@ pub fn build_page(
     content.append(&diag_revealer);
 
     // Helper to paint current health state across Monolith, Hero text, and Diagnostics drawer
-    let apply_health: Rc<dyn Fn(&[doctor::HealthCheck])> = {
+    let apply_health: ApplyHealthFn = {
         let emis_c = emis_pic.clone();
         let pill_lbl = status_pill_lbl.clone();
         let title_lbl = hero_title_lbl.clone();
