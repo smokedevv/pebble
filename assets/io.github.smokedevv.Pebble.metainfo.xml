@@ -47,7 +47,7 @@
 
   <url type="homepage">https://github.com/smokedevv/pebble</url>
   <url type="bugtracker">https://github.com/smokedevv/pebble/issues</url>
-  <url type="translate">https://smokedevv.github.io/pebble/translate/</url>
+  <url type="translate">https://crowdin.com/project/pebble</url>
   <url type="vcs-browser">https://github.com/smokedevv/pebble</url>
 
   <content_rating type="oars-1.1" />

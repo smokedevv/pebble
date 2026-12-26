@@ -1,5 +1,7 @@
 # Pebble
 
+[![Crowdin](https://badges.crowdin.net/pebble/localized.svg)](https://crowdin.com/project/pebble)
+
 **Pebble** — легкий нативний застосунок на **Rust + GTK4 / Libadwaita**, який робить щоденне користування Linux простим і зрозумілим навіть для людей без технічного досвіду.
 
 > Мінімум місця на диску, мінімум оперативної пам'яті, жодного страху перед терміналом.
@@ -34,11 +36,12 @@ sudo apt install ./pebble_0.5.1_amd64.deb
 
 ## Переклад і додавання власної мови
 
-Створити переклад Pebble своєю мовою можна прямо на сайті (без локального запуску):
+Перекладати Pebble онлайн можна на **Crowdin** (основна платформа спільноти) або через легку веб-студію без реєстрації:
 
-👉 **https://smokedevv.github.io/pebble/translate/**
+- 🌍 **Crowdin:** https://crowdin.com/project/pebble
+- 🛠 **Веб-студія (.json):** https://smokedevv.github.io/pebble/translate/
 
-Завантажте готовий `.json` файл із сайту й імпортуйте його у вікні вибору мови Pebble (або надішліть у репозиторій — детальніше в [locales/README.md](locales/README.md), також підготовлено `crowdin.yml` для Crowdin).
+Нові переклади з Crowdin автоматично підтягуються в Pebble кнопкою **«Оновити мови спільноти»** у вікні вибору мови (детальніше в [locales/README.md](locales/README.md)).
 
 ## Збірка з вихідного коду (Ubuntu / Debian)
 

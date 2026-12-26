@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 const BUILTIN_UK: &str = include_str!("../../../locales/uk.json");
 const BUILTIN_EN: &str = include_str!("../../../locales/en.json");
 
-pub const TRANSLATION_PORTAL_URL: &str =
-    "https://smokedevv.github.io/pebble/translate/";
+pub const TRANSLATION_PORTAL_URL: &str = "https://crowdin.com/project/pebble";
 pub const TRANSLATION_REPO_URL: &str =
     "https://github.com/smokedevv/pebble/tree/main/locales";
 const LOCALES_API_URL: &str =

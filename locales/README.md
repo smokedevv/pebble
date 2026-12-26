@@ -2,14 +2,12 @@
 
 **Pebble** використовує стандартні плоскі JSON-файли в `locales/`, повністю готові для **Crowdin** та онлайн-перекладу.
 
-## 1. Crowdin (для спільноти — рекомендовано)
+## 1. Crowdin (основний сайт для перекладу спільнотою)
 
-У корені репозиторію вже налаштовано [`crowdin.yml`](../crowdin.yml), який синхронізує вихідний файл `/locales/en.json` із перекладами `/locales/%two_letters_code%.json`.
+Перекладати Pebble онлайн можна на офіційній сторінці Crowdin:
+👉 **https://crowdin.com/project/pebble**
 
-### Як підключити проєкт на Crowdin (за 2 хвилини, безкоштовно для Open Source):
-1. Подайте заявку на безкоштовний **Crowdin Open Source** план на [crowdin.com/page/open-source-project-setup-request](https://crowdin.com/page/open-source-project-setup-request) (репозиторій `smokedevv/pebble`, ліцензія MIT).
-2. У створеному проєкті на Crowdin відкрийте **Integrations → GitHub → Connect repository → `smokedevv/pebble`**.
-3. Crowdin автоматично підхопить `crowdin.yml`, завантажить `locales/en.json` і створюватиме Pull Request'и з новими мовами (`locales/pl.json`, `locales/de.json`, `locales/es.json` тощо).
+У корені репозиторію налаштовано [`crowdin.yml`](../crowdin.yml), який синхронізує `/locales/en.json` із перекладами `/locales/%two_letters_code%.json` через Pull Request'и в GitHub.
 
 ## 2. Онлайн веб-студія (GitHub Pages)
 
