@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.smokedevv.Pebble</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Pebble</name>
+  <summary>Lightweight Linux care center for everyday users</summary>
+  <summary xml:lang="uk">Легкий центр турботи про Linux без терміналу</summary>
+
+  <developer id="io.github.smokedevv">
+    <name>smokedevv</name>
+  </developer>
+
+  <description>
+    <p>
+      Pebble makes everyday Linux simple and approachable for users without technical experience.
+      Built with Rust, GTK4, and Libadwaita for minimal disk footprint and low memory usage.
+    </p>
+    <p xml:lang="uk">
+      Pebble робить щоденне користування Linux простим і зрозумілим навіть без технічного досвіду.
+      Написаний на Rust + GTK4 / Libadwaita — займає мінімум місця на диску та оперативної пам'яті.
+    </p>
+    <ul>
+      <li>Universal drag-and-drop installer for .deb, .rpm, .AppImage, .flatpakref, and curated app packs</li>
+      <li xml:lang="uk">Універсальний Drag &amp; Drop інсталятор (.deb, .rpm, .AppImage, .flatpakref) і готові набори програм</li>
+      <li>App &amp; game compatibility checker (Flathub &amp; ProtonDB) with one-click Web Apps</li>
+      <li xml:lang="uk">Перевірка сумісності Windows-програм та ігор (Flathub і ProtonDB) + вебдодатки в один клік</li>
+      <li>Local file utilities: image/format converter, GPS metadata stripper, and PDF merger</li>
+      <li xml:lang="uk">Локальні інструменти для файлів: конвертер розширень, очищення GPS-метаданих та об'єднання PDF</li>
+      <li>Plain-language system doctor, GPU &amp; Office fonts check, disk cleaner, and large files finder</li>
+      <li xml:lang="uk">Лікар системи, перевірка відеодрайвера та шрифтів Office, прибирання кешу і топ-10 великих файлів</li>
+      <li>System restore points (Timeshift / Snapper), personal backups, and Flatpak app permissions</li>
+      <li xml:lang="uk">Точки відновлення системи (Timeshift / Snapper), бекап файлів і дозволи програм Flatpak</li>
+      <li>Distro-aware beginner guide and community JSON translations</li>
+      <li xml:lang="uk">Адаптивна база знань під ваш дистрибутив та відкриті переклади спільноти</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.smokedevv.Pebble.desktop</launchable>
+  <icon type="stock">io.github.smokedevv.Pebble</icon>
+
+  <categories>
+    <category>System</category>
+    <category>Utility</category>
+  </categories>
+
+  <url type="homepage">https://github.com/smokedevv/pebble</url>
+  <url type="bugtracker">https://github.com/smokedevv/pebble/issues</url>
+  <url type="translate">https://smokedevv.github.io/pebble/translate/</url>
+  <url type="vcs-browser">https://github.com/smokedevv/pebble</url>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="0.5.1" date="2026-12-26">
+      <description>
+        <p>AppStream metadata, raster PNG icons, localized Ubuntu App Center details, and Crowdin community language sync.</p>
+        <p xml:lang="uk">Додано метадані AppStream, PNG-іконки, повну інформацію для Центру програм Ubuntu та автосинхронізацію мов Crowdin.</p>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-12-25">
+      <description>
+        <p>Quartz release: local file converter, app packs, file safety scanner, large files finder, error translator, Flatpak permissions, Caffeine mode, and community JSON translations.</p>
+        <p xml:lang="uk">Реліз «Кварц»: конвертер файлів, готові набори програм, сканер безпеки файлів, топ великих файлів, перекладач помилок, дозволи Flatpak, режим Caffeine та переклади спільноти.</p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-12-25">
+      <description>
+        <p>Bridge release: Web Apps creator, live Flathub/ProtonDB lookup, Drag &amp; Drop installer, GPU/Office fonts checks, snapshot rollback, and Changelog.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-12-25">
+      <description>
+        <p>Compass release: Compatibility page with persistent history and distro-aware knowledge base.</p>
+      </description>
+    </release>
+  </releases>
+</component>

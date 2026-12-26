@@ -1,12 +1,15 @@
 [Desktop Entry]
 Name=Pebble
 GenericName=Linux Care Center
-Comment=Легкий центр турботи про Linux без терміналу
+GenericName[uk]=Центр турботи про Linux
+Comment=Lightweight Linux care center without the terminal
+Comment[uk]=Легкий центр турботи про Linux без терміналу
 Exec=pebble %F
 Icon=io.github.smokedevv.Pebble
 Terminal=false
 Type=Application
-Categories=System;Utility;GTK;
-Keywords=linux;care;installer;cleaner;backup;restore;
+Categories=Utility;GTK;
+Keywords=linux;care;installer;cleaner;backup;restore;converter;
 MimeType=application/vnd.debian.binary-package;application/x-iso9660-appimage;application/vnd.flatpak.ref;
 StartupNotify=true
+StartupWMClass=io.github.smokedevv.Pebble

@@ -41,6 +41,22 @@ pub struct ChangelogEntry {
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
         ChangelogEntry {
+            version: "0.5.1",
+            codename_uk: "Кварц",
+            codename_en: "Quartz",
+            date: "2026-12-26",
+            title_uk: "Метадані AppStream, іконки та автосинхронізація Crowdin",
+            title_en: "AppStream Metadata, Icons & Crowdin Locale Sync",
+            highlights_uk: &[
+                "Повна підтримка AppStream (metainfo.xml) та PNG-іконки (64/128/256px) — тепер Pebble красиво відображається в Центрі програм Ubuntu (іконка, видавець, ліцензія MIT, дата, опис українською).",
+                "Додано crowdin.yml, живий сайт перекладів на GitHub Pages і кнопку «Оновити мови спільноти» прямо в Pebble.",
+            ],
+            highlights_en: &[
+                "Full AppStream metainfo.xml and crisp PNG icons (64/128/256px) for rich software center listings (icon, publisher, MIT license, release date, localized description).",
+                "Added crowdin.yml, live GitHub Pages translation studio, and one-click Community Language Sync inside Pebble.",
+            ],
+        },
+        ChangelogEntry {
             version: "0.5.0",
             codename_uk: "Кварц",
             codename_en: "Quartz",

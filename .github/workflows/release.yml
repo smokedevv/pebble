@@ -15,10 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install GTK4 & Libadwaita dev libraries
+      - name: Install GTK4, Libadwaita, AppStream, and SVG tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev dpkg
+          sudo apt-get install -y \
+            pkg-config libgtk-4-dev libadwaita-1-dev \
+            dpkg appstream librsvg2-bin
+
+      - name: Validate AppStream metadata
+        run: appstreamcli validate --no-net assets/io.github.smokedevv.Pebble.metainfo.xml
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -32,7 +37,7 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ "$VERSION" == "main" || -z "$VERSION" ]]; then
-            VERSION="0.1.0"
+            VERSION="0.5.1"
           fi
 
           PKG_DIR="dist/pebble_${VERSION}_amd64"
@@ -40,13 +45,47 @@ jobs:
             "$PKG_DIR/DEBIAN" \
             "$PKG_DIR/usr/bin" \
             "$PKG_DIR/usr/share/applications" \
+            "$PKG_DIR/usr/share/metainfo" \
+            "$PKG_DIR/usr/share/doc/pebble" \
+            "$PKG_DIR/usr/share/pixmaps" \
             "$PKG_DIR/usr/share/icons/hicolor/scalable/apps" \
-            "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps"
+            "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps" \
+            "$PKG_DIR/usr/share/icons/hicolor/64x64/apps" \
+            "$PKG_DIR/usr/share/icons/hicolor/128x128/apps" \
+            "$PKG_DIR/usr/share/icons/hicolor/256x256/apps"
 
           install -m 0755 target/release/pebble "$PKG_DIR/usr/bin/pebble"
           install -m 0644 assets/io.github.smokedevv.Pebble.desktop "$PKG_DIR/usr/share/applications/"
+          install -m 0644 assets/io.github.smokedevv.Pebble.metainfo.xml "$PKG_DIR/usr/share/metainfo/"
           install -m 0644 assets/icons/io.github.smokedevv.Pebble.svg "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/"
           install -m 0644 assets/icons/io.github.smokedevv.Pebble-symbolic.svg "$PKG_DIR/usr/share/icons/hicolor/symbolic/apps/"
+
+          # Render crisp PNG icons from SVG for software centers and docks
+          rsvg-convert -w 64 -h 64 assets/icons/io.github.smokedevv.Pebble.svg -o "$PKG_DIR/usr/share/icons/hicolor/64x64/apps/io.github.smokedevv.Pebble.png"
+          rsvg-convert -w 128 -h 128 assets/icons/io.github.smokedevv.Pebble.svg -o "$PKG_DIR/usr/share/icons/hicolor/128x128/apps/io.github.smokedevv.Pebble.png"
+          rsvg-convert -w 256 -h 256 assets/icons/io.github.smokedevv.Pebble.svg -o "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/io.github.smokedevv.Pebble.png"
+          install -m 0644 "$PKG_DIR/usr/share/icons/hicolor/128x128/apps/io.github.smokedevv.Pebble.png" "$PKG_DIR/usr/share/pixmaps/io.github.smokedevv.Pebble.png"
+
+          cat > "$PKG_DIR/usr/share/doc/pebble/copyright" <<'EOF'
+          Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+          Upstream-Name: Pebble
+          Source: https://github.com/smokedevv/pebble
+
+          Files: *
+          Copyright: 2026 smokedevv
+          License: MIT
+           Permission is hereby granted, free of charge, to any person obtaining a copy
+           of this software and associated documentation files (the "Software"), to deal
+           in the Software without restriction, including without limitation the rights
+           to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+           copies of the Software, and to permit persons to whom the Software is
+           furnished to do so, subject to the following conditions:
+           .
+           The above copyright notice and this permission notice shall be included in all
+           copies or substantial portions of the Software.
+          EOF
+
+          INSTALLED_KB=$(du -sk "$PKG_DIR/usr" | awk '{print $1}')
 
           cat > "$PKG_DIR/DEBIAN/control" <<EOF
           Package: pebble
@@ -54,13 +93,32 @@ jobs:
           Section: utils
           Priority: optional
           Architecture: amd64
+          Installed-Size: ${INSTALLED_KB}
           Depends: libgtk-4-1, libadwaita-1-0
           Maintainer: smokedevv <smokedevv@users.noreply.github.com>
-          Description: Lightweight Rust + GTK4 Linux care center for beginners
+          Homepage: https://github.com/smokedevv/pebble
+          Description: Легкий центр турботи про Linux без терміналу (Pebble)
            Pebble makes everyday Linux usage effortless with a universal app
-           installer, plain-language system doctor, safe disk cleaner, restore
-           points, privacy controls, and a beginner guide.
+           installer, compatibility checker, local file converter, plain-language
+           system doctor, safe disk cleaner, restore points, and privacy controls.
           EOF
+
+          cat > "$PKG_DIR/DEBIAN/postinst" <<'EOF'
+          #!/bin/sh
+          set -e
+          if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+          fi
+          if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications || true
+          fi
+          if command -v appstreamcli >/dev/null 2>&1; then
+            appstreamcli refresh-cache --force >/dev/null 2>&1 || true
+          fi
+          EOF
+          chmod 0755 "$PKG_DIR/DEBIAN/postinst"
+          cp "$PKG_DIR/DEBIAN/postinst" "$PKG_DIR/DEBIAN/postrm"
+          chmod 0755 "$PKG_DIR/DEBIAN/postrm"
 
           dpkg-deb --build "$PKG_DIR" "dist/pebble_${VERSION}_amd64.deb"
           tar -czf "dist/pebble-${VERSION}-linux-x86_64.tar.gz" -C target/release pebble
@@ -79,10 +137,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME}"
-          if [[ "${GITHUB_REF_NAME}" == "v0.5.0" ]]; then
-            RELEASE_TITLE="Pebble v0.5.0 — «Кварц» (Quartz)"
-          fi
+          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME} — «Кварц» (Quartz)"
           gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/*.tar.gz \
             --title "${RELEASE_TITLE}" \
-            --notes "Готовий пакет \`.deb\` (Ubuntu 24.04+ / Debian / Linux Mint) та портативний бінарник \`pebble\` для Linux x86_64. Детальний список змін — у CHANGELOG.md."
+            --notes "Оновлення пакета \`.deb\` з повною підтримкою AppStream (\`metainfo.xml\`), PNG-іконками (64/128/256px) для Центру програм Ubuntu та автосинхронізацією перекладів спільноти."
