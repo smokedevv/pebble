@@ -3,7 +3,7 @@ use crate::pages::{page_container, show_toast};
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use pebble_core::tools::{self, TARGET_FORMATS};
+use pebble_core::tools::{self, ConvertCategory};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -15,7 +15,7 @@ pub fn build_page(
 ) -> gtk::Widget {
     let (scroll, content) = page_container();
 
-    // 1. Local Image & Extension Converter (with Drag & Drop)
+    // 1. Multi-category Local File Converter (Photos | Video | Audio | Documents)
     let conv_card = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
@@ -30,59 +30,68 @@ pub fn build_page(
             .css_classes(["title-3"])
             .build(),
     );
-    conv_card.append(
-        &gtk::Label::builder()
-            .label(loc.t("tools.converter_desc"))
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dim-label"])
-            .build(),
-    );
 
-    let selected_fmt: Rc<RefCell<String>> = Rc::new(RefCell::new("jpg".into()));
-    let fmt_buttons: Rc<RefCell<Vec<(String, gtk::Button)>>> = Rc::new(RefCell::new(Vec::new()));
-
-    let fmt_row = gtk::Box::builder()
+    // Category tabs (Photos | Video | Audio | Documents)
+    let cat_box = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(8)
-        .valign(gtk::Align::Center)
+        .css_classes(["linked"])
+        .halign(gtk::Align::Start)
         .build();
 
-    fmt_row.append(
-        &gtk::Label::builder()
-            .label(loc.pick("Конвертувати у:", "Convert to:"))
-            .css_classes(["caption-heading"])
-            .build(),
-    );
+    let active_cat: Rc<RefCell<ConvertCategory>> = Rc::new(RefCell::new(ConvertCategory::Photo));
+    let selected_fmt: Rc<RefCell<String>> = Rc::new(RefCell::new("jpg".into()));
 
-    for fmt in TARGET_FORMATS {
-        let label = format!(".{fmt}");
-        let btn = gtk::Button::builder()
-            .label(&label)
-            .css_classes(if *fmt == "jpg" {
-                vec!["pebble-chip", "pebble-chip-active"]
-            } else {
-                vec!["pebble-chip", "flat"]
-            })
-            .build();
+    let hint_lbl = gtk::Label::builder()
+        .label(loc.pick(
+            ConvertCategory::Photo.hint_uk(),
+            ConvertCategory::Photo.hint_en(),
+        ))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["dim-label"])
+        .build();
 
-        let fmt_str = (*fmt).to_string();
-        let sel_ref = selected_fmt.clone();
-        let all_ref = fmt_buttons.clone();
+    let fmt_flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(6)
+        .row_spacing(6)
+        .min_children_per_line(3)
+        .max_children_per_line(6)
+        .build();
+
+    let mut cat_btns: Vec<(ConvertCategory, gtk::Button)> = Vec::new();
+    for cat in ConvertCategory::ALL {
+        let btn = gtk::Button::with_label(loc.pick(cat.title_uk(), cat.title_en()));
+        if *cat == ConvertCategory::Photo {
+            btn.add_css_class("suggested-action");
+        }
+        cat_box.append(&btn);
+        cat_btns.push((*cat, btn));
+    }
+
+    render_format_chips(&fmt_flow, ConvertCategory::Photo, &selected_fmt);
+
+    let all_cat_btns = cat_btns.clone();
+    for (cat, btn) in cat_btns {
+        let siblings = all_cat_btns.clone();
+        let cat_ref = active_cat.clone();
+        let fmt_ref = selected_fmt.clone();
+        let flow_ref = fmt_flow.clone();
+        let hint_ref = hint_lbl.clone();
+        let loc_c = loc.clone();
         btn.connect_clicked(move |_| {
-            *sel_ref.borrow_mut() = fmt_str.clone();
-            for (name, b) in all_ref.borrow().iter() {
-                if name == &fmt_str {
-                    b.remove_css_class("flat");
-                    b.add_css_class("pebble-chip-active");
+            *cat_ref.borrow_mut() = cat;
+            *fmt_ref.borrow_mut() = cat.formats()[0].to_string();
+            hint_ref.set_label(loc_c.pick(cat.hint_uk(), cat.hint_en()));
+            for (c, b) in &siblings {
+                if *c == cat {
+                    b.add_css_class("suggested-action");
                 } else {
-                    b.remove_css_class("pebble-chip-active");
-                    b.add_css_class("flat");
+                    b.remove_css_class("suggested-action");
                 }
             }
+            render_format_chips(&flow_ref, cat, &fmt_ref);
         });
-        fmt_buttons.borrow_mut().push(((*fmt).to_string(), btn.clone()));
-        fmt_row.append(&btn);
     }
 
     let conv_btn = gtk::Button::builder()
@@ -93,19 +102,21 @@ pub fn build_page(
 
     let conv_status = gtk::Label::builder()
         .label(loc.pick(
-            "Підказка: можна також просто перетягнути файл на цю картку",
-            "Tip: you can also drag & drop a file directly onto this card",
+            "Підказка: оберіть категорію і формат вище, а потім перетягніть файл сюди або натисніть кнопку",
+            "Tip: pick a category and target format above, then drag & drop a file here or click Browse",
         ))
         .xalign(0.0)
         .wrap(true)
         .css_classes(["caption", "dim-label"])
         .build();
 
-    conv_card.append(&fmt_row);
+    conv_card.append(&cat_box);
+    conv_card.append(&hint_lbl);
+    conv_card.append(&fmt_flow);
     conv_card.append(&conv_btn);
     conv_card.append(&conv_status);
 
-    // Drag & Drop support on converter card
+    // Drag & Drop support across all 4 converter categories
     let drop_target =
         gtk::DropTarget::new(gtk::gio::File::static_type(), gtk::gdk::DragAction::COPY);
     {
@@ -123,6 +134,7 @@ pub fn build_page(
     }
     {
         let card_drop = conv_card.clone();
+        let cat_ref = active_cat.clone();
         let fmt_ref = selected_fmt.clone();
         let status_ref = conv_status.clone();
         let overlay_ref = toast_overlay.clone();
@@ -131,8 +143,9 @@ pub fn build_page(
             card_drop.remove_css_class("pebble-drop-zone-hover");
             if let Ok(file) = value.get::<gtk::gio::File>() {
                 if let Some(path) = file.path() {
+                    let cat = *cat_ref.borrow();
                     let fmt = fmt_ref.borrow().clone();
-                    run_conversion(path, fmt, &status_ref, &overlay_ref, &loc_c);
+                    run_conversion(path, cat, fmt, &status_ref, &overlay_ref, &loc_c);
                     return true;
                 }
             }
@@ -141,9 +154,10 @@ pub fn build_page(
     }
     conv_card.add_controller(drop_target);
 
-    // File picker for converter
+    // Browse file picker
     {
         let win_c = window.clone();
+        let cat_ref = active_cat.clone();
         let fmt_ref = selected_fmt.clone();
         let status_ref = conv_status.clone();
         let overlay_ref = toast_overlay.clone();
@@ -152,6 +166,7 @@ pub fn build_page(
             let dialog = gtk::FileDialog::builder()
                 .title(loc_c.pick("Оберіть файл для конвертації", "Select file to convert"))
                 .build();
+            let cat = *cat_ref.borrow();
             let fmt = fmt_ref.borrow().clone();
             let st = status_ref.clone();
             let ov = overlay_ref.clone();
@@ -159,13 +174,12 @@ pub fn build_page(
             dialog.open(Some(&win_c), gtk::gio::Cancellable::NONE, move |res| {
                 if let Ok(file) = res {
                     if let Some(path) = file.path() {
-                        run_conversion(path, fmt.clone(), &st, &ov, &l);
+                        run_conversion(path, cat, fmt.clone(), &st, &ov, &l);
                     }
                 }
             });
         });
     }
-
     content.append(&conv_card);
 
     // 2. Photo GPS/Metadata Stripper & Local PDF Merger
@@ -177,17 +191,14 @@ pub fn build_page(
         ))
         .build();
 
-    // Strip photo metadata row
     let meta_row = adw::ActionRow::builder()
         .title(loc.t("tools.metadata_title"))
         .subtitle(loc.t("tools.metadata_desc"))
         .build();
-
     let meta_btn = gtk::Button::builder()
         .label(loc.t("tools.metadata_btn"))
         .valign(gtk::Align::Center)
         .build();
-
     {
         let win_c = window.clone();
         let overlay_c = toast_overlay.clone();
@@ -234,17 +245,14 @@ pub fn build_page(
     meta_row.add_suffix(&meta_btn);
     everyday_group.add(&meta_row);
 
-    // Merge PDFs row
     let pdf_row = adw::ActionRow::builder()
         .title(loc.t("tools.pdf_title"))
         .subtitle(loc.t("tools.pdf_desc"))
         .build();
-
     let pdf_btn = gtk::Button::builder()
         .label(loc.t("tools.pdf_btn"))
         .valign(gtk::Align::Center)
         .build();
-
     {
         let win_c = window.clone();
         let overlay_c = toast_overlay.clone();
@@ -313,8 +321,54 @@ pub fn build_page(
     scroll.upcast()
 }
 
+fn render_format_chips(
+    flow: &gtk::FlowBox,
+    category: ConvertCategory,
+    selected_fmt: &Rc<RefCell<String>>,
+) {
+    while let Some(child) = flow.first_child() {
+        flow.remove(&child);
+    }
+
+    let formats = category.formats();
+    let current = selected_fmt.borrow().clone();
+    let buttons: Rc<RefCell<Vec<(String, gtk::Button)>>> = Rc::new(RefCell::new(Vec::new()));
+
+    for fmt in formats {
+        let label = format!(".{fmt}");
+        let is_active = *fmt == current;
+        let btn = gtk::Button::builder()
+            .label(&label)
+            .css_classes(if is_active {
+                vec!["pebble-chip", "pebble-chip-active"]
+            } else {
+                vec!["pebble-chip", "flat"]
+            })
+            .build();
+
+        let fmt_str = (*fmt).to_string();
+        let sel_ref = selected_fmt.clone();
+        let all_ref = buttons.clone();
+        btn.connect_clicked(move |_| {
+            *sel_ref.borrow_mut() = fmt_str.clone();
+            for (name, b) in all_ref.borrow().iter() {
+                if name == &fmt_str {
+                    b.remove_css_class("flat");
+                    b.add_css_class("pebble-chip-active");
+                } else {
+                    b.remove_css_class("pebble-chip-active");
+                    b.add_css_class("flat");
+                }
+            }
+        });
+        buttons.borrow_mut().push(((*fmt).to_string(), btn.clone()));
+        flow.insert(&btn, -1);
+    }
+}
+
 fn run_conversion(
     path: PathBuf,
+    category: ConvertCategory,
     fmt: String,
     status_lbl: &gtk::Label,
     toast_overlay: &adw::ToastOverlay,
@@ -325,7 +379,9 @@ fn run_conversion(
     let ov = toast_overlay.clone();
     let l = loc.clone();
     gtk::glib::MainContext::default().spawn_local(async move {
-        let res = gtk::gio::spawn_blocking(move || tools::convert_file(&path, &fmt)).await;
+        let res =
+            gtk::gio::spawn_blocking(move || tools::convert_file_in_category(&path, category, &fmt))
+                .await;
         match res {
             Ok(Ok(out_path)) => {
                 let msg = format!(

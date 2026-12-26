@@ -55,6 +55,11 @@ const SECTIONS: &[Section] = &[
         key: "nav.guide",
         icon_name: "help-browser-symbolic",
     },
+    Section {
+        id: "settings",
+        key: "nav.settings",
+        icon_name: "preferences-system-symbolic",
+    },
 ];
 
 pub fn build_ui(app: &adw::Application, initial_package: Option<PathBuf>) {
@@ -142,6 +147,10 @@ pub fn populate_window(
         Some("privacy"),
     );
     stack.add_named(&pages::guide::build_page(&loc), Some("guide"));
+    stack.add_named(
+        &pages::settings::build_page(window, &toast_overlay, &loc),
+        Some("settings"),
+    );
 
     let content_header = adw::HeaderBar::new();
     let content_toolbar = adw::ToolbarView::new();
@@ -591,7 +600,8 @@ fn build_sidebar_updater(
 
     let pending_deb_url: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
 
-    {
+    // Quiet automatic update check on launch (if enabled in Settings)
+    if settings::load_settings().check_updates_on_startup {
         let status_c = status_lbl.clone();
         let btn_c = action_btn.clone();
         let store = pending_deb_url.clone();
@@ -620,6 +630,8 @@ fn build_sidebar_updater(
                 _ => status_c.set_label(loc_c.t("home.check_updates")),
             }
         });
+    } else {
+        status_lbl.set_label(loc.t("home.check_updates"));
     }
 
     {

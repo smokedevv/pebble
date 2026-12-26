@@ -4,6 +4,7 @@ pub mod doctor;
 pub mod guide;
 pub mod home;
 pub mod privacy;
+pub mod settings;
 pub mod snapshots;
 pub mod tools;
 

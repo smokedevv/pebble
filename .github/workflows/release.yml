@@ -137,7 +137,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME} — «Кварц» (Quartz)"
+          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME} — «Опал» (Opal)"
           gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/*.tar.gz \
             --title "${RELEASE_TITLE}" \
-            --notes "Оновлення пакета \`.deb\` з повною підтримкою AppStream (\`metainfo.xml\`), PNG-іконками (64/128/256px) для Центру програм Ubuntu та автосинхронізацією перекладів спільноти."
+            --notes "Реліз Pebble ${GITHUB_REF_NAME} («Опал»): сторінка Налаштування з темами та 5 акцентними палітрами, розширений конвертер Фото/Відео/Аудіо/Документів та 29 програм зі справжніми кольоровими іконками."

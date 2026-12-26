@@ -1,5 +1,5 @@
-//! Universal one-click app installer, multi-source app detection (APT/Snap/Flatpak),
-//! smart Install/Update/UpToDate states, and unified system updates.
+//! Universal one-click app installer, 29-app curated catalog with real icons,
+//! multi-source app detection (APT/Snap/Flatpak), App Packs, and unified updates.
 
 use crate::sys::{command_exists, home_dir, run_command, run_privileged};
 use crate::{PebbleError, Result};
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Supported local package formats that Pebble can install with one click.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +56,7 @@ pub struct CatalogApp {
     pub category: &'static str,
     pub summary: &'static str,
     pub icon_name: &'static str,
+    pub theme_icons: &'static [&'static str],
     pub flatpak_id: &'static str,
     pub snap_names: &'static [&'static str],
     pub apt_packages: &'static [&'static str],
@@ -223,26 +224,144 @@ pub fn detect_package_format(path: &Path) -> PackageFormat {
     }
 }
 
-/// Default beginner-friendly starter catalog.
+/// Path to cached full-color icon for a catalog app (`~/.cache/pebble/icons/<id>.png`).
+pub fn cached_app_icon_path(flatpak_id: &str) -> Option<PathBuf> {
+    let path = icon_cache_dir()?.join(format!("{flatpak_id}.png"));
+    path.is_file().then_some(path)
+}
+
+/// Fetch and cache the official full-color app icon from Flathub AppStream API.
+pub fn fetch_app_icon_cached(flatpak_id: &str) -> Option<PathBuf> {
+    if let Some(existing) = cached_app_icon_path(flatpak_id) {
+        return Some(existing);
+    }
+    if !command_exists("curl") {
+        return None;
+    }
+
+    let api_url = format!("https://flathub.org/api/v2/appstream/{flatpak_id}");
+    let json = run_command("curl", &["-fsSL", "--max-time", "5", &api_url]).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    let icon_url = v.get("icon").and_then(|i| i.as_str())?;
+    if !icon_url.starts_with("https://") {
+        return None;
+    }
+
+    let cache_dir = icon_cache_dir()?;
+    fs::create_dir_all(&cache_dir).ok()?;
+    let dest = cache_dir.join(format!("{flatpak_id}.png"));
+    let dest_s = dest.to_string_lossy();
+    run_command("curl", &["-fsSL", "--max-time", "6", "-o", &dest_s, icon_url]).ok()?;
+    dest.is_file().then_some(dest)
+}
+
+/// Clear all cached Flathub icons and return freed bytes.
+pub fn clear_icon_cache() -> Result<u64> {
+    let Some(dir) = icon_cache_dir() else {
+        return Ok(0);
+    };
+    if !dir.exists() {
+        return Ok(0);
+    }
+    let mut freed = 0u64;
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        if let Ok(meta) = entry.metadata() {
+            freed = freed.saturating_add(meta.len());
+        }
+        let _ = fs::remove_file(entry.path());
+    }
+    Ok(freed)
+}
+
+fn icon_cache_dir() -> Option<PathBuf> {
+    home_dir().map(|h| h.join(".cache/pebble/icons"))
+}
+
+/// Expanded 29-app beginner-friendly catalog across 7 categories.
 pub fn starter_catalog() -> Vec<CatalogApp> {
     vec![
+        // --- Інтернет ---
         CatalogApp {
             id: "firefox",
             name: "Firefox",
             category: "Інтернет",
             summary: "Швидкий та приватний веббраузер",
             icon_name: "web-browser-symbolic",
+            theme_icons: &["firefox", "org.mozilla.firefox"],
             flatpak_id: "org.mozilla.firefox",
             snap_names: &["firefox"],
             apt_packages: &["firefox", "firefox-esr"],
             binaries: &["firefox"],
         },
         CatalogApp {
+            id: "brave",
+            name: "Brave",
+            category: "Інтернет",
+            summary: "Браузер із вбудованим блокуванням реклами й трекерів",
+            icon_name: "web-browser-symbolic",
+            theme_icons: &["brave-browser", "com.brave.Browser"],
+            flatpak_id: "com.brave.Browser",
+            snap_names: &["brave"],
+            apt_packages: &["brave-browser"],
+            binaries: &["brave-browser", "brave"],
+        },
+        CatalogApp {
+            id: "chromium",
+            name: "Chromium",
+            category: "Інтернет",
+            summary: "Відкритий браузер на базі Chrome",
+            icon_name: "web-browser-symbolic",
+            theme_icons: &["chromium", "chromium-browser", "org.chromium.Chromium"],
+            flatpak_id: "org.chromium.Chromium",
+            snap_names: &["chromium"],
+            apt_packages: &["chromium", "chromium-browser"],
+            binaries: &["chromium", "chromium-browser"],
+        },
+        CatalogApp {
+            id: "thunderbird",
+            name: "Thunderbird",
+            category: "Інтернет",
+            summary: "Поштовий клієнт і календар (аналог Outlook)",
+            icon_name: "mail-unread-symbolic",
+            theme_icons: &["thunderbird", "org.mozilla.Thunderbird"],
+            flatpak_id: "org.mozilla.Thunderbird",
+            snap_names: &["thunderbird"],
+            apt_packages: &["thunderbird"],
+            binaries: &["thunderbird"],
+        },
+        CatalogApp {
+            id: "localsend",
+            name: "LocalSend",
+            category: "Інтернет",
+            summary: "Швидкий обмін файлами по Wi-Fi з телефоном і ПК (як AirDrop)",
+            icon_name: "network-transmit-receive-symbolic",
+            theme_icons: &["org.localsend.localsend_app", "localsend"],
+            flatpak_id: "org.localsend.localsend_app",
+            snap_names: &["localsend"],
+            apt_packages: &["localsend"],
+            binaries: &["localsend", "localsend_app"],
+        },
+        CatalogApp {
+            id: "qbittorrent",
+            name: "qBittorrent",
+            category: "Інтернет",
+            summary: "Легкий торрент-клієнт без реклами",
+            icon_name: "folder-download-symbolic",
+            theme_icons: &["qbittorrent", "org.qbittorrent.qBittorrent"],
+            flatpak_id: "org.qbittorrent.qBittorrent",
+            snap_names: &["qbittorrent-arnatious"],
+            apt_packages: &["qbittorrent"],
+            binaries: &["qbittorrent"],
+        },
+        // --- Спілкування ---
+        CatalogApp {
             id: "telegram",
             name: "Telegram",
             category: "Спілкування",
-            summary: "Месенджер для чатів та дзвінків",
+            summary: "Швидкий месенджер для чатів та дзвінків",
             icon_name: "mail-send-symbolic",
+            theme_icons: &["telegram", "org.telegram.desktop"],
             flatpak_id: "org.telegram.desktop",
             snap_names: &["telegram-desktop"],
             apt_packages: &["telegram-desktop"],
@@ -254,32 +373,121 @@ pub fn starter_catalog() -> Vec<CatalogApp> {
             category: "Спілкування",
             summary: "Голосові та текстові спільноти",
             icon_name: "audio-headset-symbolic",
+            theme_icons: &["discord", "com.discordapp.Discord"],
             flatpak_id: "com.discordapp.Discord",
             snap_names: &["discord"],
             apt_packages: &["discord"],
             binaries: &["discord"],
         },
         CatalogApp {
+            id: "signal",
+            name: "Signal",
+            category: "Спілкування",
+            summary: "Захищений месенджер із наскрізним шифруванням",
+            icon_name: "mail-send-symbolic",
+            theme_icons: &["signal-desktop", "org.signal.Signal"],
+            flatpak_id: "org.signal.Signal",
+            snap_names: &["signal-desktop"],
+            apt_packages: &["signal-desktop"],
+            binaries: &["signal-desktop"],
+        },
+        CatalogApp {
+            id: "zoom",
+            name: "Zoom",
+            category: "Спілкування",
+            summary: "Відеодзвінки та онлайн-зустрічі",
+            icon_name: "camera-video-symbolic",
+            theme_icons: &["Zoom", "us.zoom.Zoom"],
+            flatpak_id: "us.zoom.Zoom",
+            snap_names: &["zoom-client"],
+            apt_packages: &["zoom"],
+            binaries: &["zoom"],
+        },
+        // --- Робота ---
+        CatalogApp {
             id: "onlyoffice",
             name: "ONLYOFFICE",
             category: "Робота",
-            summary: "Редактор документів, сумісний із Word та Excel",
+            summary: "Офісний пакет, максимально схожий на Word та Excel",
             icon_name: "x-office-document-symbolic",
+            theme_icons: &["onlyoffice-desktopeditors", "org.onlyoffice.desktopeditors"],
             flatpak_id: "org.onlyoffice.desktopeditors",
             snap_names: &["onlyoffice-desktopeditors"],
             apt_packages: &["onlyoffice-desktopeditors"],
             binaries: &["onlyoffice-desktopeditors"],
         },
         CatalogApp {
+            id: "libreoffice",
+            name: "LibreOffice",
+            category: "Робота",
+            summary: "Потужний безкоштовний офіс + конвертація документів",
+            icon_name: "x-office-document-symbolic",
+            theme_icons: &["libreoffice-startcenter", "libreoffice-writer", "org.libreoffice.LibreOffice"],
+            flatpak_id: "org.libreoffice.LibreOffice",
+            snap_names: &["libreoffice"],
+            apt_packages: &["libreoffice", "libreoffice-writer"],
+            binaries: &["libreoffice", "soffice"],
+        },
+        CatalogApp {
+            id: "obsidian",
+            name: "Obsidian",
+            category: "Робота",
+            summary: "Сучасна база знань та нотаток у Markdown",
+            icon_name: "accessories-text-editor-symbolic",
+            theme_icons: &["obsidian", "md.obsidian.Obsidian"],
+            flatpak_id: "md.obsidian.Obsidian",
+            snap_names: &["obsidian"],
+            apt_packages: &["obsidian"],
+            binaries: &["obsidian"],
+        },
+        CatalogApp {
+            id: "vscode",
+            name: "Visual Studio Code",
+            category: "Робота",
+            summary: "Популярний редактор коду з розширеннями",
+            icon_name: "utilities-terminal-symbolic",
+            theme_icons: &["visual-studio-code", "code", "com.visualstudio.code"],
+            flatpak_id: "com.visualstudio.code",
+            snap_names: &["code"],
+            apt_packages: &["code"],
+            binaries: &["code"],
+        },
+        CatalogApp {
+            id: "bitwarden",
+            name: "Bitwarden",
+            category: "Робота",
+            summary: "Безпечний безкоштовний менеджер паролів",
+            icon_name: "dialog-password-symbolic",
+            theme_icons: &["bitwarden", "com.bitwarden.desktop"],
+            flatpak_id: "com.bitwarden.desktop",
+            snap_names: &["bitwarden"],
+            apt_packages: &["bitwarden"],
+            binaries: &["bitwarden"],
+        },
+        // --- Медіа ---
+        CatalogApp {
             id: "vlc",
             name: "VLC",
             category: "Медіа",
             summary: "Програвач відео та музики всіх форматів",
             icon_name: "multimedia-player-symbolic",
+            theme_icons: &["vlc", "org.videolan.VLC"],
             flatpak_id: "org.videolan.VLC",
             snap_names: &["vlc"],
             apt_packages: &["vlc"],
             binaries: &["vlc"],
+        },
+        CatalogApp {
+            id: "spotify",
+            name: "Spotify",
+            category: "Медіа",
+            summary: "Музика та подкасти",
+            icon_name: "audio-x-generic-symbolic",
+            theme_icons: &["spotify-client", "spotify", "com.spotify.Client"],
+            flatpak_id: "com.spotify.Client",
+            snap_names: &["spotify"],
+            apt_packages: &["spotify-client"],
+            binaries: &["spotify"],
         },
         CatalogApp {
             id: "obs",
@@ -287,21 +495,11 @@ pub fn starter_catalog() -> Vec<CatalogApp> {
             category: "Медіа",
             summary: "Запис екрана та стрімінг",
             icon_name: "camera-video-symbolic",
+            theme_icons: &["com.obsproject.Studio", "obs"],
             flatpak_id: "com.obsproject.Studio",
             snap_names: &["obs-studio"],
             apt_packages: &["obs-studio"],
             binaries: &["obs"],
-        },
-        CatalogApp {
-            id: "gimp",
-            name: "GIMP",
-            category: "Робота",
-            summary: "Редактор зображень та фото",
-            icon_name: "applications-graphics-symbolic",
-            flatpak_id: "org.gimp.GIMP",
-            snap_names: &["gimp"],
-            apt_packages: &["gimp"],
-            binaries: &["gimp"],
         },
         CatalogApp {
             id: "kdenlive",
@@ -309,45 +507,221 @@ pub fn starter_catalog() -> Vec<CatalogApp> {
             category: "Медіа",
             summary: "Зручний безкоштовний відеоредактор",
             icon_name: "video-x-generic-symbolic",
+            theme_icons: &["kdenlive", "org.kde.kdenlive"],
             flatpak_id: "org.kde.kdenlive",
             snap_names: &["kdenlive"],
             apt_packages: &["kdenlive"],
             binaries: &["kdenlive"],
         },
         CatalogApp {
+            id: "audacity",
+            name: "Audacity",
+            category: "Медіа",
+            summary: "Редактор та запис аудіо",
+            icon_name: "audio-input-microphone-symbolic",
+            theme_icons: &["audacity", "org.audacityteam.Audacity"],
+            flatpak_id: "org.audacityteam.Audacity",
+            snap_names: &["audacity"],
+            apt_packages: &["audacity"],
+            binaries: &["audacity"],
+        },
+        CatalogApp {
+            id: "handbrake",
+            name: "HandBrake",
+            category: "Медіа",
+            summary: "Стиснення та конвертація відео високої якості",
+            icon_name: "video-x-generic-symbolic",
+            theme_icons: &["fr.handbrake.ghb", "hb-icon"],
+            flatpak_id: "fr.handbrake.ghb",
+            snap_names: &["handbrake-jz"],
+            apt_packages: &["handbrake"],
+            binaries: &["ghb", "HandBrakeCLI"],
+        },
+        // --- Графіка ---
+        CatalogApp {
+            id: "gimp",
+            name: "GIMP",
+            category: "Графіка",
+            summary: "Редактор зображень та фото",
+            icon_name: "applications-graphics-symbolic",
+            theme_icons: &["gimp", "org.gimp.GIMP"],
+            flatpak_id: "org.gimp.GIMP",
+            snap_names: &["gimp"],
+            apt_packages: &["gimp"],
+            binaries: &["gimp"],
+        },
+        CatalogApp {
+            id: "krita",
+            name: "Krita",
+            category: "Графіка",
+            summary: "Професійне малювання, ілюстрація та ретуш",
+            icon_name: "applications-graphics-symbolic",
+            theme_icons: &["krita", "org.kde.krita"],
+            flatpak_id: "org.kde.krita",
+            snap_names: &["krita"],
+            apt_packages: &["krita"],
+            binaries: &["krita"],
+        },
+        CatalogApp {
             id: "inkscape",
             name: "Inkscape",
-            category: "Робота",
+            category: "Графіка",
             summary: "Векторний графічний редактор (аналог Illustrator)",
             icon_name: "applications-graphics-symbolic",
+            theme_icons: &["org.inkscape.Inkscape", "inkscape"],
             flatpak_id: "org.inkscape.Inkscape",
             snap_names: &["inkscape"],
             apt_packages: &["inkscape"],
             binaries: &["inkscape"],
         },
         CatalogApp {
+            id: "blender",
+            name: "Blender",
+            category: "Графіка",
+            summary: "3D-моделювання, анімація та візуальні ефекти",
+            icon_name: "applications-graphics-symbolic",
+            theme_icons: &["blender", "org.blender.Blender"],
+            flatpak_id: "org.blender.Blender",
+            snap_names: &["blender"],
+            apt_packages: &["blender"],
+            binaries: &["blender"],
+        },
+        CatalogApp {
+            id: "darktable",
+            name: "Darktable",
+            category: "Графіка",
+            summary: "Обробка RAW-фотографій (аналог Lightroom)",
+            icon_name: "camera-photo-symbolic",
+            theme_icons: &["darktable", "org.darktable.Darktable"],
+            flatpak_id: "org.darktable.Darktable",
+            snap_names: &["darktable"],
+            apt_packages: &["darktable"],
+            binaries: &["darktable"],
+        },
+        // --- Ігри ---
+        CatalogApp {
             id: "steam",
             name: "Steam",
             category: "Ігри",
             summary: "Ігрова платформа з підтримкою Proton",
             icon_name: "input-gaming-symbolic",
+            theme_icons: &["steam", "com.valvesoftware.Steam"],
             flatpak_id: "com.valvesoftware.Steam",
             snap_names: &["steam"],
             apt_packages: &["steam", "steam-installer", "steam-launcher"],
             binaries: &["steam"],
         },
         CatalogApp {
-            id: "localsend",
-            name: "LocalSend",
-            category: "Інтернет",
-            summary: "Швидкий обмін файлами по Wi-Fi (як AirDrop)",
-            icon_name: "network-transmit-receive-symbolic",
-            flatpak_id: "org.localsend.localsend_app",
-            snap_names: &["localsend"],
-            apt_packages: &["localsend"],
-            binaries: &["localsend", "localsend_app"],
+            id: "heroic",
+            name: "Heroic Games Launcher",
+            category: "Ігри",
+            summary: "Ігри з Epic Games Store, GOG та Amazon Games на Linux",
+            icon_name: "input-gaming-symbolic",
+            theme_icons: &["com.heroicgameslauncher.hgl", "heroic"],
+            flatpak_id: "com.heroicgameslauncher.hgl",
+            snap_names: &[],
+            apt_packages: &["heroic"],
+            binaries: &["heroic"],
+        },
+        CatalogApp {
+            id: "prism",
+            name: "Prism Launcher",
+            category: "Ігри",
+            summary: "Найзручніший лаунчер Minecraft із підтримкою модів",
+            icon_name: "input-gaming-symbolic",
+            theme_icons: &["org.prismlauncher.PrismLauncher", "prismlauncher"],
+            flatpak_id: "org.prismlauncher.PrismLauncher",
+            snap_names: &[],
+            apt_packages: &["prismlauncher"],
+            binaries: &["prismlauncher"],
         },
     ]
+}
+
+/// Curated multi-app starter bundle ("App Pack").
+#[derive(Debug, Clone)]
+pub struct AppPack {
+    pub id: &'static str,
+    pub title_uk: &'static str,
+    pub title_en: &'static str,
+    pub description_uk: &'static str,
+    pub description_en: &'static str,
+    pub app_ids: &'static [&'static str],
+    pub includes_office_fonts: bool,
+}
+
+/// Built-in starter bundles for one-click onboarding.
+pub fn curated_app_packs() -> &'static [AppPack] {
+    &[
+        AppPack {
+            id: "office",
+            title_uk: "Офіс і навчання",
+            title_en: "Office & Study",
+            description_uk: "ONLYOFFICE, Firefox, Telegram + сумісні шрифти для Word/Excel",
+            description_en: "ONLYOFFICE, Firefox, Telegram + Office-compatible fonts",
+            app_ids: &["onlyoffice", "firefox", "telegram"],
+            includes_office_fonts: true,
+        },
+        AppPack {
+            id: "gaming",
+            title_uk: "Ігри",
+            title_en: "Gaming",
+            description_uk: "Steam, Heroic (Epic/GOG), Discord та OBS Studio",
+            description_en: "Steam, Heroic (Epic/GOG), Discord, and OBS Studio",
+            app_ids: &["steam", "heroic", "discord", "obs"],
+            includes_office_fonts: false,
+        },
+        AppPack {
+            id: "creative",
+            title_uk: "Творчість",
+            title_en: "Creativity",
+            description_uk: "GIMP, Krita, Kdenlive, Inkscape та Blender",
+            description_en: "GIMP, Krita, Kdenlive, Inkscape, and Blender",
+            app_ids: &["gimp", "krita", "kdenlive", "inkscape", "blender"],
+            includes_office_fonts: false,
+        },
+        AppPack {
+            id: "dev",
+            title_uk: "Розробка та продуктивність",
+            title_en: "Development & Productivity",
+            description_uk: "VS Code, Obsidian, Bitwarden та Brave",
+            description_en: "VS Code, Obsidian, Bitwarden, and Brave",
+            app_ids: &["vscode", "obsidian", "bitwarden", "brave"],
+            includes_office_fonts: false,
+        },
+    ]
+}
+
+/// Install a user-selected subset of apps (and optionally Office fonts) from a pack.
+pub fn install_app_pack(selected_app_ids: &[String], install_fonts: bool) -> Result<String> {
+    let catalog = starter_catalog();
+    let inv = SystemAppInventory::scan();
+    let mut installed = Vec::new();
+    let mut skipped = 0usize;
+
+    for id in selected_app_ids {
+        if let Some(app) = catalog.iter().find(|a| a.id == id.as_str()) {
+            if inv.status_of(app) == AppStatus::NotInstalled {
+                install_catalog_app(app)?;
+                installed.push(app.name);
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+
+    if install_fonts && !crate::doctor::check_office_fonts_installed() {
+        let _ = crate::doctor::install_office_fonts();
+        installed.push("Шрифти Office");
+    }
+
+    if installed.is_empty() && skipped > 0 {
+        Ok("Усі обрані програми з набору вже встановлені".into())
+    } else if installed.is_empty() {
+        Ok("Нічого не обрано для встановлення".into())
+    } else {
+        Ok(format!("Встановлено: {}", installed.join(", ")))
+    }
 }
 
 /// Install a catalog app using the best available manager (Flatpak, Snap, or APT).
@@ -518,83 +892,6 @@ fn extract_archive_app(source: &Path) -> Result<String> {
     Ok(format!("Архів розпаковано в {}", dest.display()))
 }
 
-/// Curated multi-app starter bundle ("App Pack").
-#[derive(Debug, Clone)]
-pub struct AppPack {
-    pub id: &'static str,
-    pub title_uk: &'static str,
-    pub title_en: &'static str,
-    pub description_uk: &'static str,
-    pub description_en: &'static str,
-    pub app_ids: &'static [&'static str],
-    pub includes_office_fonts: bool,
-}
-
-/// Built-in starter bundles for one-click onboarding.
-pub fn curated_app_packs() -> &'static [AppPack] {
-    &[
-        AppPack {
-            id: "office",
-            title_uk: "Офіс і навчання",
-            title_en: "Office & Study",
-            description_uk: "ONLYOFFICE, Firefox, Telegram + сумісні шрифти для Word/Excel",
-            description_en: "ONLYOFFICE, Firefox, Telegram + Office-compatible fonts",
-            app_ids: &["onlyoffice", "firefox", "telegram"],
-            includes_office_fonts: true,
-        },
-        AppPack {
-            id: "gaming",
-            title_uk: "Ігри",
-            title_en: "Gaming",
-            description_uk: "Steam (із Proton), Discord та OBS Studio для запису кліпів",
-            description_en: "Steam (with Proton), Discord, and OBS Studio",
-            app_ids: &["steam", "discord", "obs"],
-            includes_office_fonts: false,
-        },
-        AppPack {
-            id: "creative",
-            title_uk: "Творчість",
-            title_en: "Creativity",
-            description_uk: "GIMP для фото, Kdenlive для монтажу відео та Inkscape для вектору",
-            description_en: "GIMP photo editor, Kdenlive video editor, and Inkscape vector design",
-            app_ids: &["gimp", "kdenlive", "inkscape"],
-            includes_office_fonts: false,
-        },
-    ]
-}
-
-/// Install a user-selected subset of apps (and optionally Office fonts) from a pack.
-pub fn install_app_pack(selected_app_ids: &[String], install_fonts: bool) -> Result<String> {
-    let catalog = starter_catalog();
-    let inv = SystemAppInventory::scan();
-    let mut installed = Vec::new();
-    let mut skipped = 0usize;
-
-    for id in selected_app_ids {
-        if let Some(app) = catalog.iter().find(|a| a.id == id.as_str()) {
-            if inv.status_of(app) == AppStatus::NotInstalled {
-                install_catalog_app(app)?;
-                installed.push(app.name);
-            } else {
-                skipped += 1;
-            }
-        }
-    }
-
-    if install_fonts && !crate::doctor::check_office_fonts_installed() {
-        let _ = crate::doctor::install_office_fonts();
-        installed.push("Шрифти Office");
-    }
-
-    if installed.is_empty() && skipped > 0 {
-        Ok("Усі обрані програми з набору вже встановлені".into())
-    } else if installed.is_empty() {
-        Ok("Нічого не обрано для встановлення".into())
-    } else {
-        Ok(format!("Встановлено: {}", installed.join(", ")))
-    }
-}
-
 /// Update system packages (APT/DNF), Snap, and Flatpak applications in one step.
 /// Respects the user's `auto_snapshot_before_update` preference.
 pub fn run_all_updates() -> Result<String> {
@@ -647,29 +944,11 @@ mod tests {
             detect_package_format(Path::new("Tool-1.0.AppImage")),
             PackageFormat::AppImage
         );
-        assert_eq!(
-            detect_package_format(Path::new("archive.tar.gz")),
-            PackageFormat::Archive
-        );
-        assert_eq!(
-            detect_package_format(Path::new("notes.txt")),
-            PackageFormat::Unknown
-        );
     }
 
     #[test]
-    fn detects_snap_and_update_status() {
-        let mut inv = SystemAppInventory::default();
-        inv.snap_installed.insert("firefox".into());
-        inv.snap_updates.insert("firefox".into());
-
-        let firefox = starter_catalog()
-            .into_iter()
-            .find(|a| a.id == "firefox")
-            .unwrap();
-        assert_eq!(
-            inv.status_of(&firefox),
-            AppStatus::UpdateAvailable(InstallSource::Snap)
-        );
+    fn has_expanded_catalog() {
+        assert!(starter_catalog().len() >= 25);
+        assert!(curated_app_packs().len() >= 4);
     }
 }

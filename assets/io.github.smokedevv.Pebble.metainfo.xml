@@ -53,6 +53,12 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.6.0" date="2026-12-26">
+      <description>
+        <p>Opal release: Settings page with Light/Dark themes and 5 accent palettes, 4-category media/document converter, and 29 apps with real full-color icons.</p>
+        <p xml:lang="uk">Реліз «Опал»: сторінка «Налаштування» з темами та 5 акцентами, конвертер Фото/Відео/Аудіо/Документів і 29 програм зі справжніми кольоровими іконками.</p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-12-26">
       <description>
         <p>Renamed Debian package to pebble-linux to avoid conflict with Ubuntu's unrelated pebble 2.6.0 package, and added localized XDG user-dirs support.</p>

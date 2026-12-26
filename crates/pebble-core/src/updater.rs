@@ -6,8 +6,8 @@ use crate::{PebbleError, Result};
 use serde::Serialize;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const CURRENT_CODENAME_UK: &str = "Кварц";
-pub const CURRENT_CODENAME_EN: &str = "Quartz";
+pub const CURRENT_CODENAME_UK: &str = "Опал";
+pub const CURRENT_CODENAME_EN: &str = "Opal";
 
 const LATEST_RELEASE_API: &str = "https://api.github.com/repos/smokedevv/pebble/releases/latest";
 
@@ -40,6 +40,24 @@ pub struct ChangelogEntry {
 /// Built-in structured changelog with named stone/mineral release codenames.
 pub fn changelog_entries() -> &'static [ChangelogEntry] {
     &[
+        ChangelogEntry {
+            version: "0.6.0",
+            codename_uk: "Опал",
+            codename_en: "Opal",
+            date: "2026-12-26",
+            title_uk: "Налаштування та теми, 29 програм із кольоровими іконками, конвертер медіа",
+            title_en: "Settings & Themes, 29 Apps with Real Icons, Multi-Mode Converter",
+            highlights_uk: &[
+                "Новий розділ «Налаштування»: перемикання теми (Системна / Світла / Темна), 5 акцентних палітр (Шавлія, Океан, Бурштин, Лаванда, Графіт), мови, автоперевірка оновлень та очищення кешу.",
+                "Розширений конвертер у «Файли і Конвертер»: окремі розділи Фото, Відео (включно з .gif та витяганням .mp3), Аудіо та Документи (PDF/DOCX/ODT).",
+                "Базу каталогу розширено до 29 перевірених програм (Brave, VS Code, Obsidian, Spotify, Krita, Blender, Heroic, Prism Launcher, Bitwarden тощо) + підтягування справжніх кольорових іконок із системи та Flathub.",
+            ],
+            highlights_en: &[
+                "New Settings section: System/Light/Dark theme switcher, 5 accent palettes (Sage, Ocean, Amber, Lavender, Slate), update preferences, and cache controls.",
+                "Expanded Files & Converter with Photos, Video (including GIF & MP3 extraction), Audio, and Documents tabs.",
+                "Expanded catalog to 29 essential apps with real full-color icons resolved from your desktop theme and Flathub cache.",
+            ],
+        },
         ChangelogEntry {
             version: "0.5.2",
             codename_uk: "Кварц",

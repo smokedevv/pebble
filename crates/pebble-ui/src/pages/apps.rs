@@ -14,6 +14,7 @@ const APP_CATEGORIES: &[&str] = &[
     "Спілкування",
     "Робота",
     "Медіа",
+    "Графіка",
     "Ігри",
 ];
 
@@ -265,7 +266,7 @@ pub fn build_page(
         .column_spacing(6)
         .row_spacing(6)
         .min_children_per_line(2)
-        .max_children_per_line(6)
+        .max_children_per_line(7)
         .build();
 
     let list_box = gtk::ListBox::builder()
@@ -490,6 +491,9 @@ fn render_catalog(
         return;
     }
 
+    let icon_theme = gtk::gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    let allow_remote_icons = pebble_core::settings::load_settings().fetch_app_icons;
+
     for app in apps_list {
         let status = inv.status_of(&app);
         let subtitle = match status {
@@ -513,14 +517,8 @@ fn render_catalog(
             .subtitle(&subtitle)
             .build();
 
-        row.add_prefix(
-            &gtk::Image::builder()
-                .icon_name(app.icon_name)
-                .pixel_size(20)
-                .valign(gtk::Align::Center)
-                .css_classes(["dim-label"])
-                .build(),
-        );
+        let img = build_app_icon(&app, icon_theme.as_ref(), allow_remote_icons);
+        row.add_prefix(&img);
 
         let controls = gtk::Box::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -666,4 +664,48 @@ fn render_catalog(
         row.add_suffix(&controls);
         list_box.append(&row);
     }
+}
+
+/// Build a crisp 32x32 app icon: cached PNG -> local desktop icon theme -> async Flathub fetch.
+fn build_app_icon(
+    app: &apps::CatalogApp,
+    icon_theme: Option<&gtk::IconTheme>,
+    allow_remote_fetch: bool,
+) -> gtk::Image {
+    let img = gtk::Image::builder()
+        .pixel_size(32)
+        .valign(gtk::Align::Center)
+        .build();
+
+    if let Some(cached) = apps::cached_app_icon_path(app.flatpak_id) {
+        img.set_from_file(Some(&cached));
+        return img;
+    }
+
+    if let Some(theme) = icon_theme {
+        for candidate in app.theme_icons {
+            if theme.has_icon(candidate) {
+                img.set_icon_name(Some(candidate));
+                return img;
+            }
+        }
+    }
+
+    img.set_icon_name(Some(app.icon_name));
+    img.add_css_class("dim-label");
+
+    if allow_remote_fetch {
+        let id = app.flatpak_id.to_string();
+        let img_c = img.clone();
+        gtk::glib::MainContext::default().spawn_local(async move {
+            let fetched =
+                gtk::gio::spawn_blocking(move || apps::fetch_app_icon_cached(&id)).await;
+            if let Ok(Some(path)) = fetched {
+                img_c.remove_css_class("dim-label");
+                img_c.set_from_file(Some(&path));
+            }
+        });
+    }
+
+    img
 }

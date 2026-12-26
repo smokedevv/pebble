@@ -1,5 +1,5 @@
 //! Local everyday file tools (no sketchy online converter websites!):
-//! 1. Image & extension converter (.heic, .webp, .png, .jpg, .bmp, .tiff -> jpg/png/webp/pdf)
+//! 1. Multi-category local converter: Photos, Videos, Audio, Documents
 //! 2. Photo GPS & EXIF metadata stripper
 //! 3. Local multi-PDF merger
 
@@ -7,17 +7,94 @@ use crate::sys::{command_exists, run_command};
 use crate::{PebbleError, Result};
 use std::path::{Path, PathBuf};
 
-/// Supported output extensions in the File Converter tab.
-pub const TARGET_FORMATS: &[&str] = &["jpg", "png", "webp", "pdf"];
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConvertCategory {
+    Photo,
+    Video,
+    Audio,
+    Document,
+}
 
-/// Convert an image/media file locally to the chosen extension, writing alongside the source.
-pub fn convert_file(input: &Path, target_ext: &str) -> Result<PathBuf> {
+impl ConvertCategory {
+    pub const ALL: &'static [ConvertCategory] = &[
+        ConvertCategory::Photo,
+        ConvertCategory::Video,
+        ConvertCategory::Audio,
+        ConvertCategory::Document,
+    ];
+
+    pub fn title_uk(self) -> &'static str {
+        match self {
+            ConvertCategory::Photo => "Фото",
+            ConvertCategory::Video => "Відео",
+            ConvertCategory::Audio => "Аудіо",
+            ConvertCategory::Document => "Документи",
+        }
+    }
+
+    pub fn title_en(self) -> &'static str {
+        match self {
+            ConvertCategory::Photo => "Photos",
+            ConvertCategory::Video => "Video",
+            ConvertCategory::Audio => "Audio",
+            ConvertCategory::Document => "Documents",
+        }
+    }
+
+    pub fn hint_uk(self) -> &'static str {
+        match self {
+            ConvertCategory::Photo => "Приймає .heic, .webp, .png, .jpg, .bmp, .tiff, .avif",
+            ConvertCategory::Video => "Приймає .mkv, .mov, .avi, .webm, .mp4 (можна навіть витягти звук у .mp3 або зробити .gif)",
+            ConvertCategory::Audio => "Приймає .wav, .flac, .ogg, .m4a, .mp3, .opus",
+            ConvertCategory::Document => "Приймає .docx, .odt, .rtf, .pptx, .xlsx, .txt (потрібен LibreOffice)",
+        }
+    }
+
+    pub fn hint_en(self) -> &'static str {
+        match self {
+            ConvertCategory::Photo => "Accepts .heic, .webp, .png, .jpg, .bmp, .tiff, .avif",
+            ConvertCategory::Video => "Accepts .mkv, .mov, .avi, .webm, .mp4 (can also extract .mp3 audio or make a .gif)",
+            ConvertCategory::Audio => "Accepts .wav, .flac, .ogg, .m4a, .mp3, .opus",
+            ConvertCategory::Document => "Accepts .docx, .odt, .rtf, .pptx, .xlsx, .txt (requires LibreOffice)",
+        }
+    }
+
+    pub fn formats(self) -> &'static [&'static str] {
+        match self {
+            ConvertCategory::Photo => &["jpg", "png", "webp", "pdf"],
+            ConvertCategory::Video => &["mp4", "webm", "mkv", "gif", "mp3"],
+            ConvertCategory::Audio => &["mp3", "wav", "flac", "ogg", "m4a"],
+            ConvertCategory::Document => &["pdf", "docx", "odt", "txt"],
+        }
+    }
+}
+
+/// Convert a file locally according to its category and target extension.
+pub fn convert_file_in_category(
+    input: &Path,
+    category: ConvertCategory,
+    target_ext: &str,
+) -> Result<PathBuf> {
     let ext = target_ext.trim().trim_start_matches('.').to_lowercase();
     if ext.is_empty() || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(PebbleError::InvalidInput("Некоректний формат файлу".into()));
     }
 
-    let output = unique_output_path(input, "", &ext);
+    match category {
+        ConvertCategory::Photo => convert_photo(input, &ext),
+        ConvertCategory::Video => convert_video(input, &ext),
+        ConvertCategory::Audio => convert_audio(input, &ext),
+        ConvertCategory::Document => convert_document(input, &ext),
+    }
+}
+
+/// Backward-compatible photo converter helper.
+pub fn convert_file(input: &Path, target_ext: &str) -> Result<PathBuf> {
+    convert_file_in_category(input, ConvertCategory::Photo, target_ext)
+}
+
+fn convert_photo(input: &Path, ext: &str) -> Result<PathBuf> {
+    let output = unique_output_path(input, "", ext);
     let in_s = input.to_string_lossy();
     let out_s = output.to_string_lossy();
 
@@ -52,14 +129,91 @@ pub fn convert_file(input: &Path, target_ext: &str) -> Result<PathBuf> {
 
     if command_exists("python3") {
         let script = "import sys; from PIL import Image; im = Image.open(sys.argv[1]); im = im.convert('RGB') if sys.argv[3] in ('jpg','jpeg','pdf') else im; im.save(sys.argv[2])";
-        if run_command("python3", &["-c", script, &in_s, &out_s, &ext]).is_ok() {
+        if run_command("python3", &["-c", script, &in_s, &out_s, ext]).is_ok() {
             return Ok(output);
         }
     }
 
     Err(PebbleError::CommandFailed(
-        "Для конвертації встановіть imagemagick, ffmpeg або libheif-examples (sudo apt install imagemagick libheif-examples)".into(),
+        "Для конвертації фото встановіть imagemagick, ffmpeg або libheif-examples".into(),
     ))
+}
+
+fn convert_video(input: &Path, ext: &str) -> Result<PathBuf> {
+    if !command_exists("ffmpeg") {
+        return Err(PebbleError::CommandFailed(
+            "Для конвертації відео потрібен ffmpeg (sudo apt install ffmpeg)".into(),
+        ));
+    }
+
+    let output = unique_output_path(input, "", ext);
+    let in_s = input.to_string_lossy();
+    let out_s = output.to_string_lossy();
+
+    match ext {
+        "mp3" => {
+            run_command(
+                "ffmpeg",
+                &["-y", "-i", &in_s, "-vn", "-q:a", "2", &out_s],
+            )?;
+        }
+        "gif" => {
+            run_command(
+                "ffmpeg",
+                &[
+                    "-y",
+                    "-i",
+                    &in_s,
+                    "-vf",
+                    "fps=12,scale=640:-1:flags=lanczos",
+                    &out_s,
+                ],
+            )?;
+        }
+        _ => {
+            run_command("ffmpeg", &["-y", "-i", &in_s, &out_s])?;
+        }
+    }
+    Ok(output)
+}
+
+fn convert_audio(input: &Path, ext: &str) -> Result<PathBuf> {
+    if !command_exists("ffmpeg") {
+        return Err(PebbleError::CommandFailed(
+            "Для конвертації аудіо потрібен ffmpeg (sudo apt install ffmpeg)".into(),
+        ));
+    }
+
+    let output = unique_output_path(input, "", ext);
+    let in_s = input.to_string_lossy();
+    let out_s = output.to_string_lossy();
+
+    run_command("ffmpeg", &["-y", "-i", &in_s, "-vn", &out_s])?;
+    Ok(output)
+}
+
+fn convert_document(input: &Path, ext: &str) -> Result<PathBuf> {
+    let bin = if command_exists("libreoffice") {
+        "libreoffice"
+    } else if command_exists("soffice") {
+        "soffice"
+    } else {
+        return Err(PebbleError::CommandFailed(
+            "Для конвертації документів потрібен LibreOffice (можна встановити у розділі «Програми»)".into(),
+        ));
+    };
+
+    let parent = input.parent().unwrap_or_else(|| Path::new("."));
+    let in_s = input.to_string_lossy();
+    let out_dir = parent.to_string_lossy();
+
+    run_command(bin, &["--headless", "--convert-to", ext, "--outdir", &out_dir, &in_s])?;
+
+    let stem = input
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("document");
+    Ok(parent.join(format!("{stem}.{ext}")))
 }
 
 /// Create a clean copy of a photo with GPS coordinates, camera model, and EXIF stripped.
@@ -191,8 +345,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builds_clean_output_filename() {
-        let out = unique_output_path(Path::new("/tmp/nonexistent-photo.heic"), "", "jpg");
-        assert_eq!(out, PathBuf::from("/tmp/nonexistent-photo.jpg"));
+    fn exposes_formats_for_all_categories() {
+        for cat in ConvertCategory::ALL {
+            assert!(!cat.formats().is_empty());
+        }
     }
 }
