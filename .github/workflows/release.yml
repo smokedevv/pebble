@@ -137,7 +137,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RELEASE_TITLE="Pebble ${GITHUB_REF_NAME} — «Опал» (Opal)"
+          VERSION="${GITHUB_REF_NAME#v}"
+          CODENAME_UK=$(sed -n 's/^pub const CURRENT_CODENAME_UK: &str = "\(.*\)";/\1/p' crates/pebble-core/src/updater.rs | head -n1)
+          CODENAME_EN=$(sed -n 's/^pub const CURRENT_CODENAME_EN: &str = "\(.*\)";/\1/p' crates/pebble-core/src/updater.rs | head -n1)
+          if [[ -n "$CODENAME_UK" && -n "$CODENAME_EN" ]]; then
+            RELEASE_TITLE="Pebble ${GITHUB_REF_NAME} — «${CODENAME_UK}» (${CODENAME_EN})"
+          else
+            RELEASE_TITLE="Pebble ${GITHUB_REF_NAME}"
+          fi
+          NOTES=$(awk -v ver="## [${VERSION}]" '
+            index($0, ver) == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)
+          if [[ -z "$NOTES" ]]; then
+            NOTES="Реліз ${RELEASE_TITLE}"
+          fi
           gh release create "${GITHUB_REF_NAME}" dist/*.deb dist/*.tar.gz \
             --title "${RELEASE_TITLE}" \
-            --notes "Реліз Pebble ${GITHUB_REF_NAME} («Опал»): сторінка Налаштування з темами та 5 акцентними палітрами, розширений конвертер Фото/Відео/Аудіо/Документів та 29 програм зі справжніми кольоровими іконками."
+            --notes "${NOTES}"
